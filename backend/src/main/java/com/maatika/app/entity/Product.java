@@ -56,7 +56,7 @@ public class Product {
     private String batchCode;
 
     @Column(name = "fssai_badge", nullable = false, length = 60)
-    private String fssaiBadge = "FSSAI Certified Kitchen";
+    private String fssaiBadge = "Fresh Kitchen Batch";
 
     @Lob
     @Column(name = "image_url", nullable = false, columnDefinition = "LONGTEXT")

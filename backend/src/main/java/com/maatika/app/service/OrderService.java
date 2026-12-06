@@ -101,6 +101,9 @@ public class OrderService {
             order.addItem(item);
         }
 
+        if (subtotal.compareTo(new BigDecimal("1500.00")) >= 0) {
+            order.setOrderType(Order.OrderType.BULK_OFFICE);
+        }
         DiscountResult discount = calculateBestDiscount(user, subtotal, order.getOrderType(), req.promoCode());
         BigDecimal discountedSubtotal = subtotal.subtract(discount.amount()).max(BigDecimal.ZERO);
         BigDecimal deliveryFee = discountedSubtotal.compareTo(FREE_DELIVERY_THRESHOLD) >= 0
@@ -169,6 +172,8 @@ public class OrderService {
         order.setOrderStatus(req.orderStatus());
         if (req.paymentStatus() != null) {
             order.setPaymentStatus(req.paymentStatus());
+        } else if (req.orderStatus() == Order.OrderStatus.DELIVERED) {
+            order.setPaymentStatus(Order.PaymentStatus.PAID_VERIFIED);
         }
         if (req.deliveryBoyName() != null && !req.deliveryBoyName().isBlank()) {
             order.setDeliveryBoyName(req.deliveryBoyName().trim());
@@ -239,6 +244,15 @@ public class OrderService {
             bestLabel = "3rd Order Loyalty (10% OFF)";
         }
 
+        if (subtotal.compareTo(new BigDecimal("1500.00")) >= 0) {
+            BigDecimal bulkDiscount = subtotal.multiply(new BigDecimal("0.12"))
+                    .setScale(2, RoundingMode.HALF_UP);
+            if (bulkDiscount.compareTo(bestAmount) > 0) {
+                bestAmount = bulkDiscount;
+                bestLabel = "Bulk Order Offer (12% OFF)";
+            }
+        }
+
         if (promoCode != null && !promoCode.isBlank()) {
             Offer offer = offerRepository.findByCodeIgnoreCaseAndActiveTrue(promoCode.trim())
                     .orElseThrow(() -> new ApiException(HttpStatus.BAD_REQUEST, "Promo code invalid or inactive"));
@@ -257,13 +271,6 @@ public class OrderService {
             if (promoDiscount.compareTo(bestAmount) > 0) {
                 bestAmount = promoDiscount;
                 bestLabel = offer.getCode() + " (" + offer.getDiscountPercent() + "% OFF)";
-            }
-        } else if (orderType == Order.OrderType.BULK_OFFICE && subtotal.compareTo(new BigDecimal("1500.00")) >= 0) {
-            BigDecimal bulkDiscount = subtotal.multiply(new BigDecimal("0.12"))
-                    .setScale(2, RoundingMode.HALF_UP);
-            if (bulkDiscount.compareTo(bestAmount) > 0) {
-                bestAmount = bulkDiscount;
-                bestLabel = "Bulk Office Order (12% OFF)";
             }
         }
 

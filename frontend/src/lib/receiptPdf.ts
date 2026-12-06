@@ -100,7 +100,7 @@ export async function downloadThermalReceiptPdf(order: Order): Promise<void> {
   drawCenter('A Taste of Maharashtra, All Year Round', 7.3, false, 3.4);
   drawCenter('Kitchen: Vijay Nagar, Indore (MP)', 7.3, false, 3.4);
   drawCenter('Prop: Atharv Khare | Ph: +91 9238393961', 7.1, false, 3.4);
-  drawCenter('FSSAI Reg: 21426001000482 (Batch-Dated)', 7.0, false, 4.0);
+  drawCenter('Homemade Maharashtrian Kitchen (Batch-Dated)', 7.0, false, 4.0);
 
   drawLeft(dashLine, 8, false, 3.6);
   drawLeft(`BILL NO : ${order.orderNumber}`, 8, true);

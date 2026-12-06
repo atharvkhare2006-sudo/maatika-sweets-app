@@ -91,7 +91,7 @@ class OrderServiceIntegrationTest {
                 Product.DeliveryMode.COURIER_READY,
                 "20-day Shelf Life",
                 "",
-                "FSSAI Sealed",
+                "Sealed Kitchen Pack",
                 "/images/gift-box.jpg",
                 true,
                 true,
@@ -113,6 +113,20 @@ class OrderServiceIntegrationTest {
         );
         assertEquals("Rohan Deshmukh", dispatched.deliveryBoyName());
         assertEquals(15, dispatched.etaMinutes());
+
+        OrderDto delivered = orderService.updateOrderStatusAdmin(
+                placed.id(),
+                new OrderStatusUpdateRequest(Order.OrderStatus.DELIVERED, null, null, null, null)
+        );
+        assertEquals(Order.PaymentStatus.PAID_VERIFIED, delivered.paymentStatus());
+
+        OrderDto autoBulk = orderService.placeOrder(buyer, new CheckoutRequest(
+                "Aarav Joshi", "9826012345", "Indore",
+                Order.OrderType.RETAIL, Order.PaymentMethod.COD, null, null,
+                List.of(new CheckoutItemRequest(created.getId(), 6))
+        ));
+        assertEquals(Order.OrderType.BULK_OFFICE, autoBulk.orderType());
+        assertEquals("Bulk Order Offer (12% OFF)", autoBulk.discountLabel());
 
         orderService.submitFeedback(buyer, placed.id(), new FeedbackRequest(5, "Super fresh and tasty!"));
 

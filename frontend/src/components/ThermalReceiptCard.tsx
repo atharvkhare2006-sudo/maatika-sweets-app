@@ -66,7 +66,7 @@ export function ThermalReceiptCard({ order }: ThermalReceiptCardProps) {
           <div style={{ fontSize: 10 }}>A Taste of Maharashtra, All Year Round</div>
           <div style={{ fontSize: 10 }}>Kitchen: Vijay Nagar, Indore (MP)</div>
           <div style={{ fontSize: 10 }}>Prop: Atharv Khare | +91 9238393961</div>
-          <div style={{ fontSize: 9.5 }}>FSSAI Reg: 21426001000482 (Batch-Dated)</div>
+          <div style={{ fontSize: 9.5 }}>Homemade Maharashtrian Kitchen (Batch-Dated)</div>
         </div>
 
         <div style={{ borderTop: '1px dashed #333', margin: '8px 0' }} />

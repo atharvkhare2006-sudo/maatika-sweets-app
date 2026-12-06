@@ -61,7 +61,7 @@ const EMPTY_FORM: Omit<Product, 'id'> = {
   deliveryMode: 'COURIER_READY',
   prepTimeLabel: '14-day Shelf Life',
   batchCode: '',
-  fssaiBadge: 'FSSAI Sealed Pack',
+  fssaiBadge: 'Sealed Kitchen Pack',
   imageUrl: '/images/gift-box.jpg',
   popular: true,
   available: true,

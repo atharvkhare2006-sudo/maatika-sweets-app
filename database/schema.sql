@@ -30,7 +30,7 @@ CREATE TABLE IF NOT EXISTS products (
   delivery_mode ENUM('LOCAL_FRESH', 'COURIER_READY') NOT NULL,
   prep_time_label VARCHAR(40) NOT NULL,
   batch_code VARCHAR(40) NOT NULL,
-  fssai_badge VARCHAR(60) NOT NULL DEFAULT 'FSSAI Certified Kitchen',
+  fssai_badge VARCHAR(60) NOT NULL DEFAULT 'Fresh Kitchen Batch',
   image_url LONGTEXT NOT NULL,
   is_popular TINYINT(1) NOT NULL DEFAULT 0,
   is_available TINYINT(1) NOT NULL DEFAULT 1,

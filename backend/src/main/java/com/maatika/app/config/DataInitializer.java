@@ -84,6 +84,12 @@ public class DataInitializer implements CommandLineRunner {
                 productRepository.save(anarse);
             }
         });
+        productRepository.findAll().forEach(existing -> {
+            if (existing.getFssaiBadge() != null && existing.getFssaiBadge().toUpperCase().contains("FSSAI")) {
+                existing.setFssaiBadge("Sealed Kitchen Pack");
+                productRepository.save(existing);
+            }
+        });
         if (productRepository.count() > 0) {
             return;
         }
@@ -91,35 +97,35 @@ public class DataInitializer implements CommandLineRunner {
                 makeProduct("puran-poli", "Puran Poli", Product.Category.SWEETS, "Gudi Padwa & Holi",
                         "Soft whole-wheat flatbread stuffed with sweet chana dal, jaggery, cardamom, and pure ghee.",
                         "4 pcs (320g)", "250.00", Product.DeliveryMode.LOCAL_FRESH, "Same-day Indore",
-                        "MK-PP-106", "FSSAI Batch-Dated", "/images/puran-poli.jpg", true, 35),
+                        "MK-PP-106", "Fresh Batch-Dated", "/images/puran-poli.jpg", true, 35),
                 makeProduct("modak", "Ukadiche Modak", Product.Category.SWEETS, "Ganesh Chaturthi",
                         "Steamed rice-flour dumplings filled with fresh grated coconut, jaggery, and nutmeg.",
                         "6 pcs (300g)", "260.00", Product.DeliveryMode.LOCAL_FRESH, "Fresh Morning Batch",
-                        "MK-MD-104", "FSSAI Batch-Dated", "/images/modak.jpg", true, 40),
+                        "MK-MD-104", "Fresh Batch-Dated", "/images/modak.jpg", true, 40),
                 makeProduct("anarse", "Sesame Anarse", Product.Category.SWEETS, "Diwali Faral",
                         "Traditional fermented rice-jaggery discs coated in toasted white sesame and poppy seeds.",
                         "250g Sealed", "250.00", Product.DeliveryMode.COURIER_READY, "14-day Shelf Life",
-                        "MK-AN-208", "FSSAI Sealed Pack", "/images/anarse.jpg", false, 45),
+                        "MK-AN-208", "Sealed Kitchen Pack", "/images/anarse.jpg", false, 45),
                 makeProduct("chakli", "Bhajani Chakli", Product.Category.SNACKS, "Diwali Faral",
                         "Crisp roasted multi-grain bhajani spirals spiced with cumin, ajwain, and sesame.",
                         "250g Sealed", "240.00", Product.DeliveryMode.COURIER_READY, "21-day Shelf Life",
-                        "MK-CK-211", "FSSAI Sealed Pack", "/images/chakli.jpg", true, 60),
+                        "MK-CK-211", "Sealed Kitchen Pack", "/images/chakli.jpg", true, 60),
                 makeProduct("shankarpali", "Crispy Shankarpali", Product.Category.SNACKS, "Diwali Faral",
                         "Flaky golden diamond bites cooked in pure ghee with subtle cardamom sweetness.",
                         "250g Sealed", "220.00", Product.DeliveryMode.COURIER_READY, "21-day Shelf Life",
-                        "MK-SK-215", "FSSAI Sealed Pack", "/images/shankarpali.jpg", true, 55),
+                        "MK-SK-215", "Sealed Kitchen Pack", "/images/shankarpali.jpg", true, 55),
                 makeProduct("bhakarwadi", "Pune Bhakarwadi", Product.Category.SNACKS, "Tea-Time Classic",
                         "Crunchy spiced pinwheels filled with coconut, tamarind-jaggery masala, and fennel.",
                         "250g Sealed", "250.00", Product.DeliveryMode.COURIER_READY, "25-day Shelf Life",
-                        "MK-BK-219", "FSSAI Sealed Pack", "/images/bhakarwadi.jpg", false, 50),
+                        "MK-BK-219", "Sealed Kitchen Pack", "/images/bhakarwadi.jpg", false, 50),
                 makeProduct("diwali-faral-box", "Diwali Faral Box", Product.Category.GIFT_BOXES, "Festive Gift Box",
                         "Signature sealed gift box pairing Chakli, Shankarpali, and Anarse for family gifting.",
                         "750g Combo", "690.00", Product.DeliveryMode.COURIER_READY, "Gift-Ready Seal",
-                        "MK-DF-301", "FSSAI Gift Certified", "/images/faral-box.jpg", true, 30),
+                        "MK-DF-301", "Curated Gift Pack", "/images/faral-box.jpg", true, 30),
                 makeProduct("maharashtra-gift-box", "Maharashtra Gift Box", Product.Category.GIFT_BOXES, "Office & Family Box",
                         "Curated assortment of authentic Maharashtrian sweets and faral for offices and festivals.",
                         "1 kg Premium", "890.00", Product.DeliveryMode.LOCAL_FRESH, "Bulk & Local Ready",
-                        "MK-MG-304", "FSSAI Gift Certified", "/images/gift-box.jpg", true, 25)
+                        "MK-MG-304", "Curated Gift Pack", "/images/gift-box.jpg", true, 25)
         ));
     }
 

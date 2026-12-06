@@ -1,11 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Capacitor } from '@capacitor/core';
+import { Capacitor, registerPlugin } from '@capacitor/core';
 import { App as CapApp } from '@capacitor/app';
 import {
   ArrowRight,
   Bell,
   Bike,
-  Building2,
   Clock,
   Heart,
   Home,
@@ -36,11 +35,14 @@ import type {
   Offer,
   Order,
   OrderStatus,
-  OrderType,
   PaymentMethod,
   Product,
   User,
 } from './types';
+
+const VoiceSearch = registerPlugin<{
+  startListening: () => Promise<{ transcript?: string; cancelled?: boolean }>;
+}>('VoiceSearch');
 import { ProductDetailSheet } from './components/ProductDetailSheet';
 import { UpiQrModal } from './components/UpiQrModal';
 import { DeliveryTrackerModal } from './components/DeliveryTrackerModal';
@@ -118,7 +120,6 @@ export function App() {
   const [badgePulse, setBadgePulse] = useState(false);
 
   // Checkout state
-  const [orderType, setOrderType] = useState<OrderType>('RETAIL');
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('UPI_QR');
   const [promoCode, setPromoCode] = useState('');
   const [checkoutName, setCheckoutName] = useState(user?.fullName || 'Aarav Joshi');
@@ -294,16 +295,6 @@ export function App() {
     }
   }, [user]);
 
-  // Auto-apply Bulk Office promo when bulk mode or subtotal >= Rs. 1500
-  useEffect(() => {
-    if ((orderType === 'BULK_OFFICE' || cart.subtotal >= 1500) && !promoCode.trim()) {
-      const hasBulk = offers.some((o) => o.code === 'OFFICE12' && o.active);
-      if (hasBulk && cart.subtotal >= 1500) {
-        setPromoCode('OFFICE12');
-      }
-    }
-  }, [orderType, cart.subtotal, offers]);
-
   const handleAuthSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setAuthError('');
@@ -418,13 +409,32 @@ export function App() {
     setSavedIds(updated);
   };
 
-  const handleVoiceSearch = () => {
+  const handleVoiceSearch = async () => {
+    if (isNative) {
+      setListeningVoice(true);
+      try {
+        const res = await VoiceSearch.startListening();
+        const spoken = (res.transcript || '').trim();
+        if (spoken) {
+          setSearchQuery(spoken);
+          showToast(`Searched: "${spoken}"`);
+        } else if (!res.cancelled) {
+          showToast('Could not hear voice clearly.');
+        }
+      } catch (err) {
+        showToast(err instanceof Error ? err.message : 'Unable to start voice search.');
+      } finally {
+        setListeningVoice(false);
+      }
+      return;
+    }
+
     const win = window as unknown as {
       SpeechRecognition?: new () => {
         lang: string;
         interimResults: boolean;
         onresult: (ev: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void;
-        onerror: () => void;
+        onerror: (ev: { error?: string }) => void;
         onend: () => void;
         start: () => void;
       };
@@ -432,7 +442,7 @@ export function App() {
         lang: string;
         interimResults: boolean;
         onresult: (ev: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void;
-        onerror: () => void;
+        onerror: (ev: { error?: string }) => void;
         onend: () => void;
         start: () => void;
       };
@@ -453,12 +463,22 @@ export function App() {
         showToast(`Searched: "${spoken.trim()}"`);
       }
     };
-    rec.onerror = () => {
+    rec.onerror = (event) => {
       setListeningVoice(false);
-      showToast('Could not hear voice clearly.');
+      if (event?.error === 'aborted') return;
+      if (event?.error === 'not-allowed' || event?.error === 'service-not-allowed') {
+        showToast('Please allow microphone permission for voice search.');
+      } else {
+        showToast('Could not hear voice clearly.');
+      }
     };
     rec.onend = () => setListeningVoice(false);
-    rec.start();
+    try {
+      rec.start();
+    } catch {
+      setListeningVoice(false);
+      showToast('Unable to start microphone.');
+    }
   };
 
   const cartQtyMap = useMemo(() => {
@@ -503,6 +523,14 @@ export function App() {
       discountLabel = '3rd Order Loyalty (10% OFF)';
     }
 
+    if (subtotal >= 1500) {
+      const bulkAmt = Number((subtotal * 0.12).toFixed(2));
+      if (bulkAmt > discountAmount) {
+        discountAmount = bulkAmt;
+        discountLabel = 'Bulk Order Offer (12% OFF)';
+      }
+    }
+
     const matchedPromo = promoCode.trim()
       ? offers.find((o) => o.code.toUpperCase() === promoCode.trim().toUpperCase() && o.active)
       : undefined;
@@ -513,19 +541,13 @@ export function App() {
         discountAmount = promoAmt;
         discountLabel = `${matchedPromo.code} (${matchedPromo.discountPercent}% OFF)`;
       }
-    } else if (!promoCode.trim() && orderType === 'BULK_OFFICE' && subtotal >= 1500) {
-      const bulkAmt = Number((subtotal * 0.12).toFixed(2));
-      if (bulkAmt > discountAmount) {
-        discountAmount = bulkAmt;
-        discountLabel = 'Bulk Office (12% OFF)';
-      }
     }
 
     const discounted = Math.max(0, subtotal - discountAmount);
     const deliveryFee = subtotal === 0 ? 0 : discounted >= 499 ? 0 : 30;
     const total = Number((discounted + deliveryFee).toFixed(2));
     return { subtotal, discountAmount, discountLabel, deliveryFee, total };
-  }, [cart.subtotal, isThirdOrderLoyalty, offers, orderType, promoCode]);
+  }, [cart.subtotal, isThirdOrderLoyalty, offers, promoCode]);
 
   const handlePlaceOrder = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -537,7 +559,7 @@ export function App() {
         customerName: checkoutName,
         customerPhone: checkoutPhone,
         deliveryAddress: checkoutAddress,
-        orderType,
+        orderType: cart.subtotal >= 1500 ? 'BULK_OFFICE' : 'RETAIL',
         paymentMethod,
         promoCode: promoCode.trim() || undefined,
         notes: checkoutNotes.trim() || undefined,
@@ -845,7 +867,7 @@ export function App() {
                         fontWeight: 600,
                       }}
                     >
-                      FSSAI · Indore
+                      Indore Kitchen
                     </span>
                   </div>
 
@@ -1379,10 +1401,8 @@ export function App() {
                             <button
                               type="button"
                               onClick={() => {
-                                setOrderType('BULK_OFFICE');
-                                setPromoCode('OFFICE12');
                                 setActiveTab('cart');
-                                showToast('Bulk Office 12% discount applied');
+                                showToast('Bulk 12% OFF applies automatically on orders of Rs. 1500+');
                               }}
                               className="surface-card interactive"
                               style={{
@@ -1675,32 +1695,19 @@ export function App() {
                           </div>
 
                           <div className="surface-card" style={{ padding: 14, display: 'grid', gap: 10 }}>
-                            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
-                              <button
-                                type="button"
-                                onClick={() => setOrderType('RETAIL')}
-                                className={`pill-btn ${orderType === 'RETAIL' ? 'pill-btn-primary' : 'pill-btn-outline'}`}
-                                style={{ minHeight: 38, fontSize: 12.5 }}
-                              >
-                                Family Order
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => setOrderType('BULK_OFFICE')}
-                                className={`pill-btn ${orderType === 'BULK_OFFICE' ? 'pill-btn-primary' : 'pill-btn-outline'}`}
-                                style={{ minHeight: 38, fontSize: 12.5 }}
-                              >
-                                <Building2 size={14} />
-                                Bulk Office
-                              </button>
-                            </div>
-
                             <input
                               value={promoCode}
                               onChange={(e) => setPromoCode(e.target.value.toUpperCase())}
-                              placeholder="Promo / Gift code (FARAL15, OFFICE12)"
+                              placeholder="Promo / Gift code (e.g. FARAL15)"
                               style={{ ...cleanInput, border: '1px solid var(--border-subtle)', borderRadius: 12, padding: '9px 12px', fontSize: 13 }}
                             />
+
+                            {cart.subtotal >= 1500 && (
+                              <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--green-deep)' }}>
+                                <Sparkles size={13} style={{ verticalAlign: 'middle', marginRight: 4 }} />
+                                Bulk Order Offer (12% OFF on ₹1500+) applied automatically!
+                              </div>
+                            )}
 
                             {isThirdOrderLoyalty && (
                               <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--green-deep)' }}>
@@ -1850,10 +1857,17 @@ export function App() {
                           <button
                             type="button"
                             onClick={() => {
-                              if (offer.offerType === 'BULK_OFFICE') setOrderType('BULK_OFFICE');
-                              setPromoCode(offer.offerType === 'THIRD_ORDER_LOYALTY' ? '' : offer.code);
+                              setPromoCode(
+                                offer.offerType === 'THIRD_ORDER_LOYALTY' || offer.offerType === 'BULK_OFFICE'
+                                  ? ''
+                                  : offer.code
+                              );
                               setActiveTab('cart');
-                              showToast(`Applied ${offer.code}`);
+                              showToast(
+                                offer.offerType === 'BULK_OFFICE'
+                                  ? 'Auto-applies on orders of Rs. 1500+'
+                                  : `Applied ${offer.code}`
+                              );
                             }}
                             className="pill-btn pill-btn-soft"
                             style={{ minHeight: 38, width: 'fit-content', fontSize: 12.5 }}
@@ -1898,60 +1912,88 @@ export function App() {
                           </div>
                         ) : (
                           <div style={{ display: 'grid', gap: 10 }}>
-                            {orders.map((order) => (
-                              <div key={order.id} className="surface-card" style={{ padding: 14, display: 'grid', gap: 10 }}>
-                                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                                  <div>
-                                    <div style={{ fontWeight: 800, fontSize: 14.5 }}>{order.orderNumber}</div>
-                                    <div className="tabular" style={{ fontSize: 12.5, color: 'var(--ink-secondary)' }}>
-                                      ₹{order.totalAmount.toFixed(2)} · {order.orderStatus}
+                            {orders.map((order) => {
+                              const isDelivered = order.orderStatus === 'DELIVERED';
+                              const isCancelled = order.orderStatus === 'CANCELLED';
+                              const isClosed = isDelivered || isCancelled;
+                              const badgeLabel = isDelivered
+                                ? 'Completed'
+                                : isCancelled
+                                  ? 'Cancelled'
+                                  : order.paymentStatus === 'PAID_VERIFIED'
+                                    ? 'Paid'
+                                    : 'Pending';
+                              const badgeBg =
+                                isDelivered || order.paymentStatus === 'PAID_VERIFIED'
+                                  ? 'var(--green-pale)'
+                                  : isCancelled
+                                    ? '#fde7e4'
+                                    : 'var(--saffron-soft)';
+                              const badgeColor =
+                                isDelivered || order.paymentStatus === 'PAID_VERIFIED'
+                                  ? 'var(--green-deep)'
+                                  : isCancelled
+                                    ? '#942318'
+                                    : '#8f4f06';
+                              return (
+                                <div key={order.id} className="surface-card" style={{ padding: 14, display: 'grid', gap: 10 }}>
+                                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                                    <div>
+                                      <div style={{ fontWeight: 800, fontSize: 14.5 }}>{order.orderNumber}</div>
+                                      <div className="tabular" style={{ fontSize: 12.5, color: 'var(--ink-secondary)' }}>
+                                        ₹{order.totalAmount.toFixed(2)} · {isDelivered ? 'Delivered' : isCancelled ? 'Cancelled' : order.orderStatus}
+                                      </div>
                                     </div>
+                                    <span
+                                      style={{
+                                        fontSize: 11,
+                                        fontWeight: 700,
+                                        padding: '4px 9px',
+                                        borderRadius: 999,
+                                        background: badgeBg,
+                                        color: badgeColor,
+                                      }}
+                                    >
+                                      {badgeLabel}
+                                    </span>
                                   </div>
-                                  <span
-                                    style={{
-                                      fontSize: 11,
-                                      fontWeight: 700,
-                                      padding: '4px 9px',
-                                      borderRadius: 999,
-                                      background: order.paymentStatus === 'PAID_VERIFIED' ? 'var(--green-pale)' : 'var(--saffron-soft)',
-                                      color: order.paymentStatus === 'PAID_VERIFIED' ? 'var(--green-deep)' : '#8f4f06',
-                                    }}
-                                  >
-                                    {order.paymentStatus === 'PAID_VERIFIED' ? 'Paid' : 'Pending'}
-                                  </span>
-                                </div>
 
-                                <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-                                  <button
-                                    type="button"
-                                    onClick={() => setTrackingOrder(order)}
-                                    className="pill-btn pill-btn-soft"
-                                    style={{ flex: 1, minHeight: 38, fontSize: 12, padding: '0 10px' }}
-                                  >
-                                    <Bike size={14} />
-                                    Track Live
-                                  </button>
-                                  <button
-                                    type="button"
-                                    onClick={() => setActiveOrderModal(order)}
-                                    className="pill-btn pill-btn-outline"
-                                    style={{ flex: 1, minHeight: 38, fontSize: 12, padding: '0 10px' }}
-                                  >
-                                    <PackageCheck size={14} />
-                                    UPI QR
-                                  </button>
-                                  <button
-                                    type="button"
-                                    onClick={() => downloadThermalReceiptPdf(order)}
-                                    className="pill-btn pill-btn-primary"
-                                    style={{ flex: 1, minHeight: 38, fontSize: 12, padding: '0 10px' }}
-                                  >
-                                    <Receipt size={14} />
-                                    Bill PDF
-                                  </button>
+                                  <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                                    {!isClosed && (
+                                      <button
+                                        type="button"
+                                        onClick={() => setTrackingOrder(order)}
+                                        className="pill-btn pill-btn-soft"
+                                        style={{ flex: 1, minHeight: 38, fontSize: 12, padding: '0 10px' }}
+                                      >
+                                        <Bike size={14} />
+                                        Track Live
+                                      </button>
+                                    )}
+                                    {!isClosed && order.paymentStatus !== 'PAID_VERIFIED' && (
+                                      <button
+                                        type="button"
+                                        onClick={() => setActiveOrderModal(order)}
+                                        className="pill-btn pill-btn-outline"
+                                        style={{ flex: 1, minHeight: 38, fontSize: 12, padding: '0 10px' }}
+                                      >
+                                        <PackageCheck size={14} />
+                                        UPI QR
+                                      </button>
+                                    )}
+                                    <button
+                                      type="button"
+                                      onClick={() => downloadThermalReceiptPdf(order)}
+                                      className="pill-btn pill-btn-primary"
+                                      style={{ flex: 1, minHeight: 38, fontSize: 12, padding: '0 10px' }}
+                                    >
+                                      <Receipt size={14} />
+                                      {isDelivered ? 'Print Bill PDF' : 'Bill PDF'}
+                                    </button>
+                                  </div>
                                 </div>
-                              </div>
-                            ))}
+                              );
+                            })}
                           </div>
                         )}
                       </div>

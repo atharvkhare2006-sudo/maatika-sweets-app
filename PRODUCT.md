@@ -17,7 +17,7 @@ React + Vite (TypeScript) wrapped with Capacitor for Android, backed by Java Spr
 
 ## Product Purpose
 
-Deliver fresh, authentic, small-batch Maharashtrian sweets and snacks (Puran Poli, Modak, Anarse, Chakli, Shankarpali, Bhakarwadi) and Maharashtra gift boxes with transparent batch dates, FSSAI hygiene trust, dynamic-amount UPI QR checkout, and authentic thermal-printer style PDF receipts.
+Deliver fresh, authentic, small-batch Maharashtrian sweets and snacks (Puran Poli, Modak, Anarse, Chakli, Shankarpali, Bhakarwadi) and Maharashtra gift boxes with transparent batch dates, homemade kitchen hygiene trust, dynamic-amount UPI QR checkout, and authentic thermal-printer style PDF receipts.
 
 ## Positioning
 

@@ -170,7 +170,7 @@ public class CatalogService {
                 ? "250g pack"
                 : req.weightLabel().trim();
         String desc = switch (req.category()) {
-            case SWEETS -> "Handcrafted " + req.name().trim() + " made fresh in small Indore batches with pure ghee, authentic Maharashtrian recipe, and hygienic FSSAI-dated sealing (" + weight + ", " + festival + ").";
+            case SWEETS -> "Handcrafted " + req.name().trim() + " made fresh in small Indore batches with pure ghee, authentic Maharashtrian recipe, and hygienic batch-dated sealing (" + weight + ", " + festival + ").";
             case SNACKS -> "Crisp, small-batch " + req.name().trim() + " roasted with traditional Marathi spice blends and packed airtight for lasting crunch (" + weight + ", " + festival + ").";
             case GIFT_BOXES -> "Curated " + req.name().trim() + " featuring sealed, batch-dated Maharashtrian classics ready for family gifting and corporate celebrations (" + weight + ", " + festival + ").";
         };
@@ -209,11 +209,8 @@ public class CatalogService {
             p.setBatchCode(requestedBatch);
         }
 
-        p.setFssaiBadge(
-                req.fssaiBadge() == null || req.fssaiBadge().isBlank()
-                        ? "FSSAI Certified Kitchen"
-                        : req.fssaiBadge().trim()
-        );
+        String rawBadge = req.fssaiBadge() == null ? "" : req.fssaiBadge().replaceAll("(?i)FSSAI\\s*", "").trim();
+        p.setFssaiBadge(rawBadge.isBlank() ? "Fresh Kitchen Batch" : rawBadge);
         p.setImageUrl(req.imageUrl().trim());
         p.setPopular(req.popular());
         p.setAvailable(req.available());

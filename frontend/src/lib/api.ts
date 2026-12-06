@@ -37,7 +37,7 @@ const INITIAL_PRODUCTS: Product[] = [
     deliveryMode: 'LOCAL_FRESH',
     prepTimeLabel: 'Same-day Indore',
     batchCode: 'MK-PP-106',
-    fssaiBadge: 'FSSAI Batch-Dated',
+    fssaiBadge: 'Fresh Batch-Dated',
     imageUrl: '/images/puran-poli.jpg',
     popular: true,
     available: true,
@@ -56,7 +56,7 @@ const INITIAL_PRODUCTS: Product[] = [
     deliveryMode: 'LOCAL_FRESH',
     prepTimeLabel: 'Fresh Morning Batch',
     batchCode: 'MK-MD-104',
-    fssaiBadge: 'FSSAI Batch-Dated',
+    fssaiBadge: 'Fresh Batch-Dated',
     imageUrl: '/images/modak.jpg',
     popular: true,
     available: true,
@@ -75,7 +75,7 @@ const INITIAL_PRODUCTS: Product[] = [
     deliveryMode: 'COURIER_READY',
     prepTimeLabel: '14-day Shelf Life',
     batchCode: 'MK-AN-208',
-    fssaiBadge: 'FSSAI Sealed Pack',
+    fssaiBadge: 'Sealed Kitchen Pack',
     imageUrl: '/images/anarse.jpg',
     popular: false,
     available: true,
@@ -94,7 +94,7 @@ const INITIAL_PRODUCTS: Product[] = [
     deliveryMode: 'COURIER_READY',
     prepTimeLabel: '21-day Shelf Life',
     batchCode: 'MK-CK-211',
-    fssaiBadge: 'FSSAI Sealed Pack',
+    fssaiBadge: 'Sealed Kitchen Pack',
     imageUrl: '/images/chakli.jpg',
     popular: true,
     available: true,
@@ -113,7 +113,7 @@ const INITIAL_PRODUCTS: Product[] = [
     deliveryMode: 'COURIER_READY',
     prepTimeLabel: '21-day Shelf Life',
     batchCode: 'MK-SK-215',
-    fssaiBadge: 'FSSAI Sealed Pack',
+    fssaiBadge: 'Sealed Kitchen Pack',
     imageUrl: '/images/shankarpali.jpg',
     popular: true,
     available: true,
@@ -132,7 +132,7 @@ const INITIAL_PRODUCTS: Product[] = [
     deliveryMode: 'COURIER_READY',
     prepTimeLabel: '25-day Shelf Life',
     batchCode: 'MK-BK-219',
-    fssaiBadge: 'FSSAI Sealed Pack',
+    fssaiBadge: 'Sealed Kitchen Pack',
     imageUrl: '/images/bhakarwadi.jpg',
     popular: false,
     available: true,
@@ -151,7 +151,7 @@ const INITIAL_PRODUCTS: Product[] = [
     deliveryMode: 'COURIER_READY',
     prepTimeLabel: 'Gift-Ready Seal',
     batchCode: 'MK-DF-301',
-    fssaiBadge: 'FSSAI Gift Certified',
+    fssaiBadge: 'Curated Gift Pack',
     imageUrl: '/images/faral-box.jpg',
     popular: true,
     available: true,
@@ -170,7 +170,7 @@ const INITIAL_PRODUCTS: Product[] = [
     deliveryMode: 'LOCAL_FRESH',
     prepTimeLabel: 'Bulk & Local Ready',
     batchCode: 'MK-MG-304',
-    fssaiBadge: 'FSSAI Gift Certified',
+    fssaiBadge: 'Curated Gift Pack',
     imageUrl: '/images/gift-box.jpg',
     popular: true,
     available: true,
@@ -254,9 +254,13 @@ function getDemoProducts(): Product[] {
     writeJson(DEMO_PRODUCTS_KEY, INITIAL_PRODUCTS);
     return INITIAL_PRODUCTS;
   }
-  return saved.map((p) =>
-    p.imageUrl === '/images/anarse.svg' ? { ...p, imageUrl: '/images/anarse.jpg' } : p
-  );
+  return saved.map((p) => ({
+    ...p,
+    imageUrl: p.imageUrl === '/images/anarse.svg' ? '/images/anarse.jpg' : p.imageUrl,
+    fssaiBadge:
+      (p.fssaiBadge || 'Fresh Kitchen Batch').replace(/FSSAI\s*/gi, '').trim() ||
+      'Fresh Kitchen Batch',
+  }));
 }
 
 function getDemoOffers(): Offer[] {
@@ -676,6 +680,14 @@ export const api = {
       discountLabel = '3rd Order Loyalty (10% OFF)';
     }
 
+    if (subtotal >= 1500) {
+      const bulkDisc = Number((subtotal * 0.12).toFixed(2));
+      if (bulkDisc > discountAmount) {
+        discountAmount = bulkDisc;
+        discountLabel = 'Bulk Order Offer (12% OFF)';
+      }
+    }
+
     if (payload.promoCode?.trim()) {
       const code = payload.promoCode.trim().toUpperCase();
       const offer = offers.find((o) => o.code.toUpperCase() === code && o.active);
@@ -690,12 +702,6 @@ export const api = {
       if (promoDisc > discountAmount) {
         discountAmount = promoDisc;
         discountLabel = `${offer.code} (${offer.discountPercent}% OFF)`;
-      }
-    } else if (payload.orderType === 'BULK_OFFICE' && subtotal >= 1500) {
-      const bulkDisc = Number((subtotal * 0.12).toFixed(2));
-      if (bulkDisc > discountAmount) {
-        discountAmount = bulkDisc;
-        discountLabel = 'Bulk Office Order (12% OFF)';
       }
     }
 
@@ -869,7 +875,7 @@ export const api = {
     }
     const tag = festivalTag || 'All-Year Traditional';
     if (category === 'SWEETS') {
-      return `Handcrafted ${name} made fresh in small Indore batches with pure ghee and hygienic FSSAI-dated sealing (${weightLabel}, ${tag}).`;
+      return `Handcrafted ${name} made fresh in small Indore batches with pure ghee and hygienic batch-dated sealing (${weightLabel}, ${tag}).`;
     }
     if (category === 'SNACKS') {
       return `Crisp small-batch ${name} seasoned with authentic Maharashtrian spices and sealed airtight for lasting crunch (${weightLabel}, ${tag}).`;
@@ -987,7 +993,8 @@ export const api = {
       return {
         ...o,
         orderStatus,
-        paymentStatus: paymentStatus ?? o.paymentStatus,
+        paymentStatus:
+          paymentStatus ?? (orderStatus === 'DELIVERED' ? 'PAID_VERIFIED' : o.paymentStatus),
         deliveryBoyName: riderName,
         deliveryBoyPhone: riderPhone,
         etaMinutes: eta,

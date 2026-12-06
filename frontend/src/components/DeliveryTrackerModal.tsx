@@ -11,7 +11,7 @@ interface DeliveryTrackerModalProps {
 const STEPS: { key: OrderStatus; label: string; subtitle: string }[] = [
   { key: 'PLACED', label: 'Order Confirmed', subtitle: 'Kitchen received your small-batch order' },
   { key: 'PREPARING', label: 'Fresh Batch Preparing', subtitle: 'Prepared hygienically in Vijay Nagar kitchen' },
-  { key: 'PACKED', label: 'Sealed & Batch-Dated', subtitle: 'FSSAI tamper-evident pouch sealed' },
+  { key: 'PACKED', label: 'Sealed & Batch-Dated', subtitle: 'Tamper-evident pouch sealed hygienically' },
   { key: 'OUT_FOR_DELIVERY', label: 'Out for Delivery', subtitle: 'Delivery partner is on the way in Indore' },
   { key: 'DELIVERED', label: 'Delivered', subtitle: 'Enjoy fresh Maharashtrian taste!' },
 ];

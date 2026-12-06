@@ -138,7 +138,7 @@ export function ProductDetailSheet({
               }}
             >
               <ShieldCheck size={14} />
-              {product.fssaiBadge} · {product.batchCode}
+              {(product.fssaiBadge || 'Fresh Kitchen Batch').replace(/FSSAI\s*/gi, '').trim() || 'Fresh Kitchen Batch'} · {product.batchCode}
             </span>
 
             <span
