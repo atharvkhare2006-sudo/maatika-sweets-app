@@ -63,7 +63,8 @@ class OrderServiceIntegrationTest {
                     List.of(new CheckoutItemRequest(puranPoli.getId(), 2))
             ));
             assertEquals(new BigDecimal("0.00"), placed.discountAmount());
-            assertTrue(placed.upiUri().contains("am=500.00"));
+            assertEquals(new BigDecimal("25.00"), placed.gstAmount());
+            assertTrue(placed.upiUri().contains("am=525.00"));
             assertTrue(placed.upiUri().contains("9238393961%40fam"));
         }
 
@@ -73,8 +74,9 @@ class OrderServiceIntegrationTest {
                 List.of(new CheckoutItemRequest(puranPoli.getId(), 2))
         ));
         assertEquals(new BigDecimal("50.00"), third.discountAmount());
-        assertEquals(new BigDecimal("480.00"), third.totalAmount());
-        assertTrue(third.upiUri().contains("am=480.00"));
+        assertEquals(new BigDecimal("22.50"), third.gstAmount());
+        assertEquals(new BigDecimal("502.50"), third.totalAmount());
+        assertTrue(third.upiUri().contains("am=502.50"));
         assertEquals("3rd Order Loyalty (10% OFF)", third.discountLabel());
     }
 

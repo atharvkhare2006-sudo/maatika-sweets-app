@@ -85,6 +85,7 @@ CREATE TABLE IF NOT EXISTS orders (
   discount_amount DECIMAL(10, 2) NOT NULL DEFAULT 0.00,
   discount_label VARCHAR(120) NULL,
   delivery_fee DECIMAL(10, 2) NOT NULL DEFAULT 0.00,
+  gst_amount DECIMAL(10, 2) NOT NULL DEFAULT 0.00,
   total_amount DECIMAL(10, 2) NOT NULL,
   payment_method ENUM('UPI_QR', 'COD') NOT NULL DEFAULT 'UPI_QR',
   payment_status ENUM('PENDING_UPI', 'PAID_VERIFIED', 'COD_PENDING') NOT NULL DEFAULT 'PENDING_UPI',

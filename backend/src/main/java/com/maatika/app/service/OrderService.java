@@ -22,6 +22,7 @@ public class OrderService {
 
     private static final BigDecimal FREE_DELIVERY_THRESHOLD = new BigDecimal("499.00");
     private static final BigDecimal STANDARD_DELIVERY_FEE = new BigDecimal("30.00");
+    private static final BigDecimal GST_RATE = new BigDecimal("0.05");
     private static final DateTimeFormatter ORDER_DATE_FMT = DateTimeFormatter.ofPattern("yyyyMMdd");
 
     private final OrderRepository orderRepository;
@@ -106,10 +107,14 @@ public class OrderService {
         }
         DiscountResult discount = calculateBestDiscount(user, subtotal, order.getOrderType(), req.promoCode());
         BigDecimal discountedSubtotal = subtotal.subtract(discount.amount()).max(BigDecimal.ZERO);
+        BigDecimal gstAmount = discountedSubtotal.multiply(GST_RATE).setScale(2, RoundingMode.HALF_UP);
         BigDecimal deliveryFee = discountedSubtotal.compareTo(FREE_DELIVERY_THRESHOLD) >= 0
                 ? BigDecimal.ZERO
                 : STANDARD_DELIVERY_FEE;
-        BigDecimal grandTotal = discountedSubtotal.add(deliveryFee).setScale(2, RoundingMode.HALF_UP);
+        BigDecimal grandTotal = discountedSubtotal
+                .add(gstAmount)
+                .add(deliveryFee)
+                .setScale(2, RoundingMode.HALF_UP);
 
         String orderNumber = generateOrderNumber();
         order.setOrderNumber(orderNumber);
@@ -117,6 +122,7 @@ public class OrderService {
         order.setDiscountAmount(discount.amount());
         order.setDiscountLabel(discount.label());
         order.setDeliveryFee(deliveryFee.setScale(2, RoundingMode.HALF_UP));
+        order.setGstAmount(gstAmount);
         order.setTotalAmount(grandTotal);
         order.setUpiUri(buildUpiUri(grandTotal, orderNumber));
 
@@ -309,6 +315,7 @@ public class OrderService {
                 order.getDiscountAmount(),
                 order.getDiscountLabel(),
                 order.getDeliveryFee(),
+                order.getGstAmount(),
                 order.getTotalAmount(),
                 order.getPaymentMethod(),
                 order.getPaymentStatus(),

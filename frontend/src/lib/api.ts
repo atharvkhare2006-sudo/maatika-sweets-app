@@ -706,8 +706,9 @@ export const api = {
     }
 
     const discounted = Math.max(0, subtotal - discountAmount);
+    const gstAmount = Number((discounted * 0.05).toFixed(2));
     const deliveryFee = discounted >= 499 ? 0 : 30;
-    const totalAmount = Number((discounted + deliveryFee).toFixed(2));
+    const totalAmount = Number((discounted + gstAmount + deliveryFee).toFixed(2));
     const now = new Date();
     const ymd = `${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, '0')}${String(
       now.getDate()
@@ -726,6 +727,7 @@ export const api = {
       discountAmount,
       discountLabel,
       deliveryFee,
+      gstAmount,
       totalAmount,
       paymentMethod: payload.paymentMethod,
       paymentStatus: payload.paymentMethod === 'COD' ? 'COD_PENDING' : 'PENDING_UPI',

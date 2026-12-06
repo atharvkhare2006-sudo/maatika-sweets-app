@@ -140,6 +140,11 @@ export async function downloadThermalReceiptPdf(order: Order): Promise<void> {
     const label = (order.discountLabel || 'DISCOUNT').slice(0, 27);
     drawLeft(`${padRight(label, 28)} ${padLeft('-' + formatMoney(order.discountAmount), 13)}`, 8);
   }
+  const gstAmt = order.gstAmount ?? 0;
+  const cgst = Number((gstAmt / 2).toFixed(2));
+  const sgst = Number((gstAmt - cgst).toFixed(2));
+  drawLeft(`${padRight('CGST (2.5%)', 28)} ${padLeft(formatMoney(cgst), 13)}`, 8);
+  drawLeft(`${padRight('SGST (2.5%)', 28)} ${padLeft(formatMoney(sgst), 13)}`, 8);
   const delivLabel = order.deliveryFee === 0 ? 'DELIVERY (FREE)' : 'DELIVERY CHARGE';
   drawLeft(`${padRight(delivLabel, 28)} ${padLeft(formatMoney(order.deliveryFee), 13)}`, 8);
 

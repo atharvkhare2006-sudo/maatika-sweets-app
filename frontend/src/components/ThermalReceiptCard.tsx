@@ -145,6 +145,23 @@ export function ThermalReceiptCard({ order }: ThermalReceiptCardProps) {
               <span>-{order.discountAmount.toFixed(2)}</span>
             </div>
           )}
+          {(() => {
+            const gstAmt = order.gstAmount ?? 0;
+            const cgst = Number((gstAmt / 2).toFixed(2));
+            const sgst = Number((gstAmt - cgst).toFixed(2));
+            return (
+              <>
+                <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                  <span>CGST (2.5%)</span>
+                  <span>{cgst.toFixed(2)}</span>
+                </div>
+                <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                  <span>SGST (2.5%)</span>
+                  <span>{sgst.toFixed(2)}</span>
+                </div>
+              </>
+            );
+          })()}
           <div style={{ display: 'flex', justifyContent: 'space-between' }}>
             <span>{order.deliveryFee === 0 ? 'DELIVERY (FREE)' : 'DELIVERY CHARGE'}</span>
             <span>{order.deliveryFee.toFixed(2)}</span>

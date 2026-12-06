@@ -544,9 +544,10 @@ export function App() {
     }
 
     const discounted = Math.max(0, subtotal - discountAmount);
+    const gstAmount = Number((discounted * 0.05).toFixed(2));
     const deliveryFee = subtotal === 0 ? 0 : discounted >= 499 ? 0 : 30;
-    const total = Number((discounted + deliveryFee).toFixed(2));
-    return { subtotal, discountAmount, discountLabel, deliveryFee, total };
+    const total = Number((discounted + gstAmount + deliveryFee).toFixed(2));
+    return { subtotal, discountAmount, discountLabel, gstAmount, deliveryFee, total };
   }, [cart.subtotal, isThirdOrderLoyalty, offers, promoCode]);
 
   const handlePlaceOrder = async (e: React.FormEvent) => {
@@ -1777,6 +1778,10 @@ export function App() {
                                 <span className="tabular">-₹{checkoutPreview.discountAmount.toFixed(2)}</span>
                               </div>
                             )}
+                            <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                              <span>GST (5% · CGST 2.5% + SGST 2.5%)</span>
+                              <span className="tabular">₹{checkoutPreview.gstAmount.toFixed(2)}</span>
+                            </div>
                             <div style={{ display: 'flex', justifyContent: 'space-between' }}>
                               <span>Delivery {checkoutPreview.deliveryFee === 0 ? '(Free ₹499+)' : ''}</span>
                               <span className="tabular">₹{checkoutPreview.deliveryFee.toFixed(2)}</span>

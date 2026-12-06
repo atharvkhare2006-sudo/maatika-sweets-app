@@ -197,6 +197,7 @@ public final class Dtos {
             BigDecimal discountAmount,
             String discountLabel,
             BigDecimal deliveryFee,
+            BigDecimal gstAmount,
             BigDecimal totalAmount,
             Order.PaymentMethod paymentMethod,
             Order.PaymentStatus paymentStatus,

@@ -71,6 +71,9 @@ public class Order {
     @Column(name = "delivery_fee", nullable = false, precision = 10, scale = 2)
     private BigDecimal deliveryFee = BigDecimal.ZERO;
 
+    @Column(name = "gst_amount", precision = 10, scale = 2)
+    private BigDecimal gstAmount = BigDecimal.ZERO;
+
     @Column(name = "total_amount", nullable = false, precision = 10, scale = 2)
     private BigDecimal totalAmount;
 
@@ -161,6 +164,9 @@ public class Order {
 
     public BigDecimal getDeliveryFee() { return deliveryFee; }
     public void setDeliveryFee(BigDecimal deliveryFee) { this.deliveryFee = deliveryFee; }
+
+    public BigDecimal getGstAmount() { return gstAmount != null ? gstAmount : BigDecimal.ZERO; }
+    public void setGstAmount(BigDecimal gstAmount) { this.gstAmount = gstAmount != null ? gstAmount : BigDecimal.ZERO; }
 
     public BigDecimal getTotalAmount() { return totalAmount; }
     public void setTotalAmount(BigDecimal totalAmount) { this.totalAmount = totalAmount; }

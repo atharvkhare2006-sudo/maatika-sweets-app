@@ -89,6 +89,7 @@ export interface Order {
   discountAmount: number;
   discountLabel: string | null;
   deliveryFee: number;
+  gstAmount?: number;
   totalAmount: number;
   paymentMethod: PaymentMethod;
   paymentStatus: PaymentStatus;
