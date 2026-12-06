@@ -1,0 +1,14 @@
+name: Keep Render API Awake
+
+on:
+  schedule:
+    - cron: '*/10 * * * *'
+  workflow_dispatch:
+
+jobs:
+  ping-health:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Ping Maati Ka Render API Health
+        run: |
+          curl -fsS --max-time 90 --retry 2 --retry-delay 5 https://maatika-sweets-api.onrender.com/api/health
