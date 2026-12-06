@@ -21,6 +21,7 @@ const DEMO_OFFERS_KEY = 'maatika_demo_offers_v2';
 const DEMO_CART_KEY = 'maatika_demo_cart_v1';
 const DEMO_SAVED_KEY = 'maatika_demo_saved_v1';
 const DEMO_ORDERS_KEY = 'maatika_demo_orders_v1';
+const DEMO_USERS_KEY = 'maatika_demo_users_v1';
 
 const INITIAL_PRODUCTS: Product[] = [
   {
@@ -319,11 +320,27 @@ async function requestJson<T>(path: string, init: RequestInit = {}): Promise<T> 
   if (!headers.has('Content-Type') && init.body) {
     headers.set('Content-Type', 'application/json');
   }
-  if (token) {
+  if (token && !path.startsWith('/api/auth/login') && !path.startsWith('/api/auth/register')) {
     headers.set('Authorization', `Bearer ${token}`);
   }
   const base = getApiBaseUrl();
-  const res = await fetch(`${base}${path}`, { ...init, headers });
+  const method = (init.method || 'GET').toUpperCase();
+  const canRetryColdStart =
+    method === 'GET' || path === '/api/auth/login' || path === '/api/auth/register';
+
+  let res: Response;
+  try {
+    res = await fetch(`${base}${path}`, { ...init, headers });
+    if (canRetryColdStart && (res.status === 502 || res.status === 503 || res.status === 504)) {
+      await new Promise((r) => setTimeout(r, 2500));
+      res = await fetch(`${base}${path}`, { ...init, headers });
+    }
+  } catch (err) {
+    if (!canRetryColdStart) throw err;
+    await new Promise((r) => setTimeout(r, 2500));
+    res = await fetch(`${base}${path}`, { ...init, headers });
+  }
+
   if (!res.ok) {
     let message = '';
     const contentType = res.headers.get('content-type') || '';
@@ -377,38 +394,60 @@ export const api = {
       authStorage.saveSession(res.token, res.user);
       return { data: res, liveBackend: true };
     } catch (err) {
-      if (!isNetworkFailure(err)) throw err;
+      if (!isNetworkFailure(err)) {
+        const msg = err instanceof Error ? err.message : '';
+        if (msg.toLowerCase().includes('invalid email or password')) {
+          throw new Error('This email is not registered or the password is wrong. New user? Tap Sign Up.');
+        }
+        throw err;
+      }
+      if (Capacitor.isNativePlatform() || getApiBaseUrl().includes('onrender.com')) {
+        throw new Error('Server is waking up. Please wait 15–30 seconds and try logging in again.');
+      }
       const lower = email.trim().toLowerCase();
       const orders = readJson<Order[]>(DEMO_ORDERS_KEY, []);
-      const isAdmin = lower === 'admin@maatika.in';
-      if (isAdmin && password !== 'MaatiAdmin@2026') {
-        throw new Error('Invalid email or password');
+      if (lower === 'admin@maatika.in') {
+        if (password !== 'MaatiAdmin@2026') {
+          throw new Error('Invalid email or password');
+        }
+        const user: User = {
+          id: 1,
+          fullName: 'Atharv Khare (Founder)',
+          email: 'admin@maatika.in',
+          phone: '9238393961',
+          role: 'ADMIN',
+          defaultAddress: 'Maati Ka Kitchen, Vijay Nagar, Indore',
+          completedOrderCount: orders.length,
+        };
+        const token = 'offline-preview-token';
+        authStorage.saveSession(token, user);
+        return { data: { token, user }, liveBackend: false };
       }
-      if (!isAdmin && lower === 'guest@maatika.in' && password !== 'MaatiUser@2026') {
-        throw new Error('Invalid email or password');
+      if (lower === 'guest@maatika.in') {
+        if (password !== 'MaatiUser@2026') {
+          throw new Error('Invalid email or password');
+        }
+        const user: User = {
+          id: 2,
+          fullName: 'Aarav Joshi',
+          email: 'guest@maatika.in',
+          phone: '9826012345',
+          role: 'CUSTOMER',
+          defaultAddress: '12 Vijay Nagar, Scheme 54, Indore',
+          completedOrderCount: orders.filter((o) => o.orderStatus !== 'CANCELLED').length,
+        };
+        const token = 'offline-preview-token';
+        authStorage.saveSession(token, user);
+        return { data: { token, user }, liveBackend: false };
       }
-      const user: User = isAdmin
-        ? {
-            id: 1,
-            fullName: 'Atharv Khare (Founder)',
-            email: 'admin@maatika.in',
-            phone: '9238393961',
-            role: 'ADMIN',
-            defaultAddress: 'Maati Ka Kitchen, Vijay Nagar, Indore',
-            completedOrderCount: orders.length,
-          }
-        : {
-            id: 2,
-            fullName: lower === 'guest@maatika.in' ? 'Aarav Joshi' : email.split('@')[0] || 'Guest Buyer',
-            email: lower,
-            phone: '9826012345',
-            role: 'CUSTOMER',
-            defaultAddress: '12 Vijay Nagar, Scheme 54, Indore',
-            completedOrderCount: orders.filter((o) => o.orderStatus !== 'CANCELLED').length,
-          };
+      const localUsers = readJson<Array<{ password: string; user: User }>>(DEMO_USERS_KEY, []);
+      const matched = localUsers.find((entry) => entry.user.email === lower && entry.password === password);
+      if (!matched) {
+        throw new Error('This email is not registered on the server. Tap New here? Sign Up first.');
+      }
       const token = 'offline-preview-token';
-      authStorage.saveSession(token, user);
-      return { data: { token, user }, liveBackend: false };
+      authStorage.saveSession(token, matched.user);
+      return { data: { token, user: matched.user }, liveBackend: false };
     }
   },
 
@@ -428,15 +467,28 @@ export const api = {
       return { data: res, liveBackend: true };
     } catch (err) {
       if (!isNetworkFailure(err)) throw err;
+      if (Capacitor.isNativePlatform() || getApiBaseUrl().includes('onrender.com')) {
+        throw new Error('Server is waking up. Please wait 15–30 seconds and tap Create Account again.');
+      }
+      const lower = payload.email.trim().toLowerCase();
+      const localUsers = readJson<Array<{ password: string; user: User }>>(DEMO_USERS_KEY, []);
+      if (
+        lower === 'admin@maatika.in' ||
+        lower === 'guest@maatika.in' ||
+        localUsers.some((entry) => entry.user.email === lower)
+      ) {
+        throw new Error('An account with this email already exists');
+      }
       const user: User = {
         id: Date.now(),
         fullName: payload.fullName.trim(),
-        email: payload.email.trim().toLowerCase(),
+        email: lower,
         phone: payload.phone.trim(),
         role: 'CUSTOMER',
         defaultAddress: payload.defaultAddress.trim() || 'Vijay Nagar, Indore',
         completedOrderCount: 0,
       };
+      writeJson(DEMO_USERS_KEY, [...localUsers, { password: payload.password, user }]);
       const token = 'offline-preview-token';
       authStorage.saveSession(token, user);
       return { data: { token, user }, liveBackend: false };

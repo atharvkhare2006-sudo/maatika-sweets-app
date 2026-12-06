@@ -325,6 +325,8 @@ export function App() {
       await loadAll(res.data.user);
       if (res.data.user.role === 'ADMIN') {
         showToast('Signed in as Founder Admin');
+      } else if (authScreenMode === 'register') {
+        showToast('Account added on server & signed in!');
       }
     } catch (err) {
       setAuthError(err instanceof Error ? err.message : 'Authentication failed');
@@ -334,6 +336,7 @@ export function App() {
   };
 
   const handleContinueGuest = async () => {
+    setAuthError('');
     setAuthLoading(true);
     try {
       const res = await api.login('guest@maatika.in', 'MaatiUser@2026');
@@ -341,8 +344,8 @@ export function App() {
       setLiveBackend(res.liveBackend);
       setShowAuthScreen(false);
       await loadAll(res.data.user);
-    } catch {
-      setShowAuthScreen(false);
+    } catch (err) {
+      setAuthError(err instanceof Error ? err.message : 'Unable to sign in demo customer');
     } finally {
       setAuthLoading(false);
     }
@@ -923,9 +926,10 @@ export function App() {
                           <Phone size={16} color="#53634a" />
                           <input
                             required
+                            minLength={10}
                             value={regPhone}
                             onChange={(e) => setRegPhone(e.target.value)}
-                            placeholder="Phone Number"
+                            placeholder="Phone Number (10 digits)"
                             style={cleanInput}
                           />
                         </div>
@@ -958,10 +962,11 @@ export function App() {
                       <Lock size={16} color="#53634a" />
                       <input
                         required
+                        minLength={authScreenMode === 'register' ? 6 : undefined}
                         type="password"
                         value={loginPassword}
                         onChange={(e) => setLoginPassword(e.target.value)}
-                        placeholder="Password"
+                        placeholder={authScreenMode === 'register' ? 'Password (min 6 chars)' : 'Password'}
                         style={cleanInput}
                       />
                     </div>
