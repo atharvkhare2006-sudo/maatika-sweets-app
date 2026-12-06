@@ -2,7 +2,7 @@ name: Keep Render API Awake
 
 on:
   schedule:
-    - cron: '*/10 * * * *'
+    - cron: '4,12,20,28,36,44,52 * * * *'
   workflow_dispatch:
 
 jobs:
