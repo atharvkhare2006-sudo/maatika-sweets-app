@@ -34,7 +34,7 @@ services:
         fromService:
           type: web
           name: maatika-sweets-api
-          property: url
+          property: host
     routes:
       - type: rewrite
         source: /*

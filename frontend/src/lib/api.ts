@@ -214,9 +214,15 @@ const INITIAL_OFFERS: Offer[] = [
 
 export function getApiBaseUrl(): string {
   const override = localStorage.getItem(API_URL_KEY);
-  if (override) return override.replace(/\/$/, '');
+  if (override) {
+    const clean = override.trim().replace(/\/$/, '');
+    return /^https?:\/\//i.test(clean) ? clean : `https://${clean}`;
+  }
   const envUrl = import.meta.env.VITE_API_BASE_URL as string | undefined;
-  if (envUrl) return envUrl.replace(/\/$/, '');
+  if (envUrl) {
+    const clean = envUrl.trim().replace(/\/$/, '');
+    return /^https?:\/\//i.test(clean) ? clean : `https://${clean}`;
+  }
   if (Capacitor.isNativePlatform()) {
     return 'http://10.0.2.2:8080';
   }
