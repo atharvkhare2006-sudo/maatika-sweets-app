@@ -1,0 +1,14 @@
+node_modules/
+frontend/node_modules/
+frontend/dist/
+frontend/android/build/
+frontend/android/.gradle/
+frontend/android/app/build/
+frontend/android/local.properties
+backend/target/
+*.apk
+*.aab
+.env
+*.log
+.DS_Store
+Thumbs.db
