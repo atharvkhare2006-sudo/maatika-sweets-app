@@ -8,6 +8,7 @@ frontend/android/local.properties
 backend/target/
 *.apk
 *.aab
+*.tsbuildinfo
 .env
 *.log
 .DS_Store
