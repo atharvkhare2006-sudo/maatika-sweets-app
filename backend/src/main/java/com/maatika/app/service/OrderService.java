@@ -67,6 +67,7 @@ public class OrderService {
                         ? Order.PaymentStatus.COD_PENDING
                         : Order.PaymentStatus.PENDING_UPI
         );
+        order.setEtaMinutes(40);
         order.setNotes(req.notes() != null ? req.notes().trim() : null);
 
         BigDecimal subtotal = BigDecimal.ZERO;
@@ -100,7 +101,6 @@ public class OrderService {
             order.addItem(item);
         }
 
-        // Server-side authoritative discount calculation (never trust client discount values)
         DiscountResult discount = calculateBestDiscount(user, subtotal, order.getOrderType(), req.promoCode());
         BigDecimal discountedSubtotal = subtotal.subtract(discount.amount()).max(BigDecimal.ZERO);
         BigDecimal deliveryFee = discountedSubtotal.compareTo(FREE_DELIVERY_THRESHOLD) >= 0
@@ -151,12 +151,45 @@ public class OrderService {
     }
 
     @Transactional
+    public OrderDto submitFeedback(User user, Long orderId, FeedbackRequest req) {
+        Order order = orderRepository.findById(orderId)
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Order not found"));
+        if (!order.getUser().getId().equals(user.getId()) && user.getRole() != User.Role.ADMIN) {
+            throw new ApiException(HttpStatus.FORBIDDEN, "Not allowed to review this order");
+        }
+        order.setFeedbackRating(req.rating());
+        order.setFeedbackComment(req.comment().trim());
+        return toDto(orderRepository.save(order));
+    }
+
+    @Transactional
     public OrderDto updateOrderStatusAdmin(Long orderId, OrderStatusUpdateRequest req) {
         Order order = orderRepository.findById(orderId)
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Order not found"));
         order.setOrderStatus(req.orderStatus());
         if (req.paymentStatus() != null) {
             order.setPaymentStatus(req.paymentStatus());
+        }
+        if (req.deliveryBoyName() != null && !req.deliveryBoyName().isBlank()) {
+            order.setDeliveryBoyName(req.deliveryBoyName().trim());
+        } else if (req.orderStatus() == Order.OrderStatus.OUT_FOR_DELIVERY
+                && (order.getDeliveryBoyName() == null || order.getDeliveryBoyName().isBlank())) {
+            order.setDeliveryBoyName("Rohan Deshmukh");
+            order.setDeliveryBoyPhone("+91 98260 44110");
+        }
+        if (req.deliveryBoyPhone() != null && !req.deliveryBoyPhone().isBlank()) {
+            order.setDeliveryBoyPhone(req.deliveryBoyPhone().trim());
+        }
+        if (req.etaMinutes() != null) {
+            order.setEtaMinutes(req.etaMinutes());
+        } else {
+            order.setEtaMinutes(switch (req.orderStatus()) {
+                case PLACED -> 40;
+                case PREPARING -> 30;
+                case PACKED -> 22;
+                case OUT_FOR_DELIVERY -> 15;
+                case DELIVERED, CANCELLED -> 0;
+            });
         }
         return toDto(orderRepository.save(order));
     }
@@ -199,7 +232,6 @@ public class OrderService {
 
         long priorOrders = orderRepository.countByUserIdAndOrderStatusNot(
                 user.getId(), Order.OrderStatus.CANCELLED);
-        // Every 3rd order receives 10% loyalty discount automatically
         if ((priorOrders + 1) % 3 == 0) {
             BigDecimal loyaltyDiscount = subtotal.multiply(new BigDecimal("0.10"))
                     .setScale(2, RoundingMode.HALF_UP);
@@ -276,6 +308,11 @@ public class OrderService {
                 order.getUpiUri(),
                 order.getUpiReference(),
                 order.getOrderStatus(),
+                order.getDeliveryBoyName(),
+                order.getDeliveryBoyPhone(),
+                order.getEtaMinutes(),
+                order.getFeedbackRating(),
+                order.getFeedbackComment(),
                 order.getNotes(),
                 order.getCreatedAt(),
                 itemDtos

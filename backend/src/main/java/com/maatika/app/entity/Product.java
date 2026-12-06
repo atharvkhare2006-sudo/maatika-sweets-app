@@ -58,7 +58,8 @@ public class Product {
     @Column(name = "fssai_badge", nullable = false, length = 60)
     private String fssaiBadge = "FSSAI Certified Kitchen";
 
-    @Column(name = "image_url", nullable = false, length = 255)
+    @Lob
+    @Column(name = "image_url", nullable = false, columnDefinition = "LONGTEXT")
     private String imageUrl;
 
     @Column(name = "is_popular", nullable = false)

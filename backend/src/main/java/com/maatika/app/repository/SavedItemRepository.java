@@ -9,4 +9,5 @@ public interface SavedItemRepository extends JpaRepository<SavedItem, Long> {
     List<SavedItem> findByUserIdOrderByCreatedAtDesc(Long userId);
     Optional<SavedItem> findByUserIdAndProductId(Long userId, Long productId);
     void deleteByUserIdAndProductId(Long userId, Long productId);
+    void deleteByProductId(Long productId);
 }

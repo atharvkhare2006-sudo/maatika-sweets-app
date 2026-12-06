@@ -55,7 +55,7 @@ INSERT INTO products (
   '14-day Shelf Life',
   'MK-AN-208',
   'FSSAI Sealed Pack',
-  '/images/anarse.svg',
+  '/images/anarse.jpg',
   0,
   1,
   45

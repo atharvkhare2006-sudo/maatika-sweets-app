@@ -3,6 +3,7 @@ package com.maatika.app.controller;
 import com.maatika.app.dto.Dtos.*;
 import com.maatika.app.entity.Offer;
 import com.maatika.app.entity.Product;
+import com.maatika.app.service.AnalyticsService;
 import com.maatika.app.service.CatalogService;
 import com.maatika.app.service.OrderService;
 import jakarta.validation.Valid;
@@ -19,10 +20,16 @@ public class AdminController {
 
     private final CatalogService catalogService;
     private final OrderService orderService;
+    private final AnalyticsService analyticsService;
 
-    public AdminController(CatalogService catalogService, OrderService orderService) {
+    public AdminController(
+            CatalogService catalogService,
+            OrderService orderService,
+            AnalyticsService analyticsService
+    ) {
         this.catalogService = catalogService;
         this.orderService = orderService;
+        this.analyticsService = analyticsService;
     }
 
     @GetMapping("/products")
@@ -47,6 +54,11 @@ public class AdminController {
         catalogService.deleteProduct(id);
     }
 
+    @PostMapping("/products/suggest-copy")
+    public CopySuggestResponse suggestCopy(@Valid @RequestBody CopySuggestRequest request) {
+        return catalogService.suggestCopy(request);
+    }
+
     @GetMapping("/offers")
     public List<Offer> allOffers() {
         return catalogService.getAllOffersAdmin();
@@ -63,6 +75,12 @@ public class AdminController {
         return catalogService.updateOffer(id, request);
     }
 
+    @DeleteMapping("/offers/{id}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void deleteOffer(@PathVariable Long id) {
+        catalogService.deleteOffer(id);
+    }
+
     @GetMapping("/orders")
     public List<OrderDto> allOrders() {
         return orderService.getAllOrdersAdmin();
@@ -74,5 +92,10 @@ public class AdminController {
             @Valid @RequestBody OrderStatusUpdateRequest request
     ) {
         return orderService.updateOrderStatusAdmin(id, request);
+    }
+
+    @GetMapping("/analytics")
+    public AdminAnalyticsDto analytics() {
+        return analyticsService.getAdminAnalytics();
     }
 }

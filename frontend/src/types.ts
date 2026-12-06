@@ -95,7 +95,54 @@ export interface Order {
   upiUri: string;
   upiReference: string | null;
   orderStatus: OrderStatus;
+  deliveryBoyName?: string | null;
+  deliveryBoyPhone?: string | null;
+  etaMinutes?: number | null;
+  feedbackRating?: number | null;
+  feedbackComment?: string | null;
   notes: string | null;
   createdAt: string;
   items: OrderItem[];
+}
+
+export interface InventoryForecastItem {
+  productId: number;
+  productName: string;
+  batchCode: string;
+  stockPacks: number;
+  unitsSold: number;
+  estimatedDaysLeft: number;
+  alertLevel: 'URGENT' | 'WATCH' | 'HEALTHY';
+}
+
+export interface CustomerSegment {
+  segmentName: string;
+  description: string;
+  customerCount: number;
+  suggestedPromoCode: string;
+  suggestedDiscountPercent: number;
+}
+
+export interface SentimentReview {
+  orderNumber: string;
+  customerName: string;
+  rating: number;
+  comment: string;
+  sentiment: 'POSITIVE' | 'NEUTRAL' | 'ATTENTION';
+}
+
+export interface AdminAnalytics {
+  totalRevenue: number;
+  totalOrders: number;
+  deliveredOrders: number;
+  outForDeliveryOrders: number;
+  avgEtaMinutes: number;
+  onTimeRatePct: number;
+  statusBreakdown: Record<string, number>;
+  inventoryForecasts: InventoryForecastItem[];
+  customerSegments: CustomerSegment[];
+  positiveReviews: number;
+  neutralReviews: number;
+  attentionReviews: number;
+  recentReviews: SentimentReview[];
 }

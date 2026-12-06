@@ -8,6 +8,7 @@ import jakarta.validation.constraints.*;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Map;
 
 public final class Dtos {
 
@@ -39,7 +40,7 @@ public final class Dtos {
     public record AuthResponse(String token, UserDto user) {}
 
     public record ProductRequest(
-            @NotBlank @Size(max = 100) String slug,
+            @Size(max = 100) String slug,
             @NotBlank @Size(max = 140) String name,
             @NotNull Product.Category category,
             @NotBlank @Size(max = 100) String festivalTag,
@@ -48,9 +49,9 @@ public final class Dtos {
             @NotNull @DecimalMin(value = "1.00") BigDecimal price,
             @NotNull Product.DeliveryMode deliveryMode,
             @NotBlank @Size(max = 40) String prepTimeLabel,
-            @NotBlank @Size(max = 40) String batchCode,
+            @Size(max = 40) String batchCode,
             @Size(max = 60) String fssaiBadge,
-            @NotBlank @Size(max = 255) String imageUrl,
+            @NotBlank @Size(max = 800000) String imageUrl,
             boolean popular,
             boolean available,
             @Min(0) int stockPacks
@@ -111,7 +112,66 @@ public final class Dtos {
 
     public record OrderStatusUpdateRequest(
             @NotNull Order.OrderStatus orderStatus,
-            Order.PaymentStatus paymentStatus
+            Order.PaymentStatus paymentStatus,
+            @Size(max = 100) String deliveryBoyName,
+            @Size(max = 20) String deliveryBoyPhone,
+            @Min(0) @Max(180) Integer etaMinutes
+    ) {}
+
+    public record FeedbackRequest(
+            @Min(1) @Max(5) int rating,
+            @NotBlank @Size(max = 400) String comment
+    ) {}
+
+    public record CopySuggestRequest(
+            @NotBlank String name,
+            @NotNull Product.Category category,
+            String festivalTag,
+            String weightLabel
+    ) {}
+
+    public record CopySuggestResponse(String description) {}
+
+    public record InventoryForecastItem(
+            Long productId,
+            String productName,
+            String batchCode,
+            int stockPacks,
+            int unitsSold,
+            int estimatedDaysLeft,
+            String alertLevel
+    ) {}
+
+    public record CustomerSegmentDto(
+            String segmentName,
+            String description,
+            int customerCount,
+            String suggestedPromoCode,
+            int suggestedDiscountPercent
+    ) {}
+
+    public record SentimentReviewDto(
+            String orderNumber,
+            String customerName,
+            int rating,
+            String comment,
+            String sentiment
+    ) {}
+
+    public record AdminAnalyticsDto(
+            BigDecimal totalRevenue,
+            int totalOrders,
+            int deliveredOrders,
+            int outForDeliveryOrders,
+            int avgEtaMinutes,
+            int onTimeRatePct,
+            Map<String, Integer> statusBreakdown,
+            List<InventoryForecastItem> inventoryForecasts,
+            List<CustomerSegmentDto> customerSegments,
+            int positiveReviews,
+            int neutralReviews,
+            int attentionReviews,
+            List<SentimentReviewDto> recentReviews
     ) {}
 
     public record OrderItemDto(
@@ -143,6 +203,11 @@ public final class Dtos {
             String upiUri,
             String upiReference,
             Order.OrderStatus orderStatus,
+            String deliveryBoyName,
+            String deliveryBoyPhone,
+            Integer etaMinutes,
+            Integer feedbackRating,
+            String feedbackComment,
             String notes,
             LocalDateTime createdAt,
             List<OrderItemDto> items

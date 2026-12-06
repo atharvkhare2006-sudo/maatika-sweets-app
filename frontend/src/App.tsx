@@ -1,10 +1,11 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Capacitor } from '@capacitor/core';
+import { App as CapApp } from '@capacitor/app';
 import {
   ArrowRight,
   Bell,
+  Bike,
   Building2,
-  CheckCircle2,
   Clock,
   Heart,
   Home,
@@ -13,13 +14,13 @@ import {
   LogOut,
   Mail,
   MapPin,
+  Mic,
   Minus,
   PackageCheck,
   Phone,
   Plus,
   Receipt,
   Search,
-  Server,
   ShieldCheck,
   ShoppingBag,
   Smartphone,
@@ -27,12 +28,14 @@ import {
   Tag,
   User as UserIcon,
 } from 'lucide-react';
-import { api, authStorage, getApiBaseUrl, setApiBaseUrlOverride } from './lib/api';
+import { api, authStorage } from './lib/api';
 import { downloadThermalReceiptPdf } from './lib/receiptPdf';
 import type {
+  AdminAnalytics,
   CartSummary,
   Offer,
   Order,
+  OrderStatus,
   OrderType,
   PaymentMethod,
   Product,
@@ -40,10 +43,27 @@ import type {
 } from './types';
 import { ProductDetailSheet } from './components/ProductDetailSheet';
 import { UpiQrModal } from './components/UpiQrModal';
+import { DeliveryTrackerModal } from './components/DeliveryTrackerModal';
 import { AdminDashboard } from './components/AdminDashboard';
 
 type TabKey = 'home' | 'saved' | 'cart' | 'offers' | 'profile';
 type CategoryFilter = 'ALL' | 'SWEETS' | 'SNACKS' | 'GIFT_BOXES' | 'FESTIVE';
+
+const EMPTY_ANALYTICS: AdminAnalytics = {
+  totalRevenue: 0,
+  totalOrders: 0,
+  deliveredOrders: 0,
+  outForDeliveryOrders: 0,
+  avgEtaMinutes: 25,
+  onTimeRatePct: 100,
+  statusBreakdown: {},
+  inventoryForecasts: [],
+  customerSegments: [],
+  positiveReviews: 0,
+  neutralReviews: 0,
+  attentionReviews: 0,
+  recentReviews: [],
+};
 
 export function App() {
   const isNative = Capacitor.isNativePlatform();
@@ -74,11 +94,13 @@ export function App() {
   const [activeTab, setActiveTab] = useState<TabKey>('home');
   const [categoryFilter, setCategoryFilter] = useState<CategoryFilter>('ALL');
   const [searchQuery, setSearchQuery] = useState('');
+  const [listeningVoice, setListeningVoice] = useState(false);
   const [deliveryLocation, setDeliveryLocation] = useState('Vijay Nagar, Indore');
   const [editingLocation, setEditingLocation] = useState(false);
   const [showNotifications, setShowNotifications] = useState(false);
 
   const [products, setProducts] = useState<Product[]>([]);
+  const [recommended, setRecommended] = useState<Product[]>([]);
   const [offers, setOffers] = useState<Offer[]>([]);
   const [cart, setCart] = useState<CartSummary>({ items: [], subtotal: 0, totalUnits: 0 });
   const [savedIds, setSavedIds] = useState<number[]>([]);
@@ -86,10 +108,12 @@ export function App() {
   const [adminProducts, setAdminProducts] = useState<Product[]>([]);
   const [adminOffers, setAdminOffers] = useState<Offer[]>([]);
   const [adminOrders, setAdminOrders] = useState<Order[]>([]);
+  const [analytics, setAnalytics] = useState<AdminAnalytics>(EMPTY_ANALYTICS);
 
   const [liveBackend, setLiveBackend] = useState(false);
   const [selectedProduct, setSelectedProduct] = useState<Product | null>(null);
   const [activeOrderModal, setActiveOrderModal] = useState<Order | null>(null);
+  const [trackingOrder, setTrackingOrder] = useState<Order | null>(null);
   const [heartPulseId, setHeartPulseId] = useState<number | null>(null);
   const [badgePulse, setBadgePulse] = useState(false);
 
@@ -99,49 +123,167 @@ export function App() {
   const [promoCode, setPromoCode] = useState('');
   const [checkoutName, setCheckoutName] = useState(user?.fullName || 'Aarav Joshi');
   const [checkoutPhone, setCheckoutPhone] = useState(user?.phone || '9826012345');
-  const [checkoutAddress, setCheckoutAddress] = useState(user?.defaultAddress || '12 Vijay Nagar, Scheme 54, Indore');
+  const [checkoutAddress, setCheckoutAddress] = useState(
+    user?.defaultAddress || '12 Vijay Nagar, Scheme 54, Indore'
+  );
   const [checkoutNotes, setCheckoutNotes] = useState('');
   const [checkoutError, setCheckoutError] = useState('');
   const [placingOrder, setPlacingOrder] = useState(false);
 
-  const [apiUrlInput, setApiUrlInput] = useState(() => getApiBaseUrl());
   const [toast, setToast] = useState('');
-  const [savedCustomerSession, setSavedCustomerSession] = useState<{ token: string; user: User } | null>(null);
+  const [savedCustomerSession, setSavedCustomerSession] = useState<{
+    token: string;
+    user: User;
+  } | null>(null);
 
   const showToast = (msg: string) => {
     setToast(msg);
     setTimeout(() => setToast(''), 2600);
   };
 
+  const syncCatalogAndOrders = async (currentUser: User | null = user) => {
+    const [catalogRes, recs] = await Promise.all([api.getCatalog(), api.getRecommendations()]);
+    setProducts(catalogRes.data.products);
+    setOffers(catalogRes.data.offers);
+    setRecommended(recs);
+    setLiveBackend(catalogRes.liveBackend);
+
+    if (currentUser) {
+      const userOrders = await api.getOrders();
+      setOrders(userOrders);
+      setTrackingOrder((prev) =>
+        prev ? userOrders.find((o) => o.id === prev.id) || prev : null
+      );
+    }
+  };
+
   const loadAll = async (currentUser: User | null = user) => {
-    const [catalogRes, cartRes, savedList, userOrders] = await Promise.all([
+    const [catalogRes, recs, cartRes, savedList, userOrders] = await Promise.all([
       api.getCatalog(),
+      api.getRecommendations(),
       api.getCart(Boolean(currentUser)),
       api.getSavedIds(),
       currentUser ? api.getOrders() : Promise.resolve([]),
     ]);
     setProducts(catalogRes.data.products);
     setOffers(catalogRes.data.offers);
+    setRecommended(recs);
     setLiveBackend(catalogRes.liveBackend);
     setCart(cartRes.data);
     setSavedIds(savedList);
     setOrders(userOrders);
 
     if (currentUser?.role === 'ADMIN') {
-      const [aProd, aOff, aOrd] = await Promise.all([
+      const [aProd, aOff, aOrd, aStats] = await Promise.all([
         api.adminGetProducts(),
         api.adminGetOffers(),
         api.adminGetOrders(),
+        api.adminGetAnalytics(),
       ]);
       setAdminProducts(aProd);
       setAdminOffers(aOff);
       setAdminOrders(aOrd);
+      setAnalytics(aStats);
     }
   };
 
   useEffect(() => {
     loadAll(user).catch(() => {});
   }, []);
+
+  // Background synchronization so Admin updates and Live Order status reflect in open Customer App
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        syncCatalogAndOrders(user).catch(() => {});
+      }
+    }, 12000);
+
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') {
+        syncCatalogAndOrders(user).catch(() => {});
+      }
+    };
+    document.addEventListener('visibilitychange', onVisible);
+
+    let appStateHandle: { remove: () => void } | null = null;
+    if (isNative) {
+      CapApp.addListener('appStateChange', ({ isActive }) => {
+        if (isActive) {
+          syncCatalogAndOrders(user).catch(() => {});
+        }
+      }).then((h) => {
+        appStateHandle = h;
+      });
+    }
+
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', onVisible);
+      appStateHandle?.remove();
+    };
+  }, [user, isNative]);
+
+  // Android hardware Back button handling
+  const backStateRef = useRef({
+    trackingOrder,
+    activeOrderModal,
+    selectedProduct,
+    showNotifications,
+    activeTab,
+    categoryFilter,
+    searchQuery,
+    showAuthScreen,
+  });
+  backStateRef.current = {
+    trackingOrder,
+    activeOrderModal,
+    selectedProduct,
+    showNotifications,
+    activeTab,
+    categoryFilter,
+    searchQuery,
+    showAuthScreen,
+  };
+
+  useEffect(() => {
+    if (!isNative) return;
+    let listener: { remove: () => void } | null = null;
+    CapApp.addListener('backButton', () => {
+      const st = backStateRef.current;
+      if (st.trackingOrder) {
+        setTrackingOrder(null);
+        return;
+      }
+      if (st.activeOrderModal) {
+        setActiveOrderModal(null);
+        return;
+      }
+      if (st.selectedProduct) {
+        setSelectedProduct(null);
+        return;
+      }
+      if (st.showNotifications) {
+        setShowNotifications(false);
+        return;
+      }
+      if (!st.showAuthScreen && st.activeTab !== 'home') {
+        setActiveTab('home');
+        return;
+      }
+      if (st.categoryFilter !== 'ALL' || st.searchQuery.trim()) {
+        setCategoryFilter('ALL');
+        setSearchQuery('');
+        return;
+      }
+      CapApp.exitApp();
+    }).then((h) => {
+      listener = h;
+    });
+    return () => {
+      listener?.remove();
+    };
+  }, [isNative]);
 
   useEffect(() => {
     if (user) {
@@ -151,6 +293,16 @@ export function App() {
       setDeliveryLocation(user.defaultAddress || 'Vijay Nagar, Indore');
     }
   }, [user]);
+
+  // Auto-apply Bulk Office promo when bulk mode or subtotal >= Rs. 1500
+  useEffect(() => {
+    if ((orderType === 'BULK_OFFICE' || cart.subtotal >= 1500) && !promoCode.trim()) {
+      const hasBulk = offers.some((o) => o.code === 'OFFICE12' && o.active);
+      if (hasBulk && cart.subtotal >= 1500) {
+        setPromoCode('OFFICE12');
+      }
+    }
+  }, [orderType, cart.subtotal, offers]);
 
   const handleAuthSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -200,17 +352,55 @@ export function App() {
     authStorage.clear();
     setUser(null);
     setOrders([]);
-    setSurfaceMode('mobile');
+    setSurfaceMode(isAdminRoute ? 'admin' : 'mobile');
     setShowAuthScreen(true);
   };
 
+  // Instant Optimistic Cart update (eliminates perceived latency)
   const handleCartAction = async (productId: number, mode: 'add' | 'set', qty: number) => {
-    try {
-      const updated = await api.updateCart(productId, { mode, qty });
-      setCart(updated);
+    const prevCart = cart;
+    const targetProduct = products.find((p) => p.id === productId);
+
+    if (targetProduct) {
+      const existing = prevCart.items.find((i) => i.product.id === productId);
+      const nextQty = mode === 'add' ? (existing?.quantity || 0) + qty : qty;
+      const nextItems =
+        nextQty <= 0
+          ? prevCart.items.filter((i) => i.product.id !== productId)
+          : existing
+            ? prevCart.items.map((i) =>
+                i.product.id === productId
+                  ? {
+                      ...i,
+                      quantity: nextQty,
+                      lineTotal: Number((targetProduct.price * nextQty).toFixed(2)),
+                    }
+                  : i
+              )
+            : [
+                ...prevCart.items,
+                {
+                  id: productId,
+                  product: targetProduct,
+                  quantity: nextQty,
+                  lineTotal: Number((targetProduct.price * nextQty).toFixed(2)),
+                },
+              ];
+
+      setCart({
+        items: nextItems,
+        subtotal: Number(nextItems.reduce((s, i) => s + i.lineTotal, 0).toFixed(2)),
+        totalUnits: nextItems.reduce((s, i) => s + i.quantity, 0),
+      });
       setBadgePulse(true);
-      setTimeout(() => setBadgePulse(false), 380);
+      setTimeout(() => setBadgePulse(false), 360);
+    }
+
+    try {
+      const synced = await api.updateCart(productId, { mode, qty });
+      setCart(synced);
     } catch (err) {
+      setCart(prevCart);
       showToast(err instanceof Error ? err.message : 'Could not update cart');
     }
   };
@@ -218,8 +408,54 @@ export function App() {
   const handleToggleSave = async (productId: number) => {
     setHeartPulseId(productId);
     setTimeout(() => setHeartPulseId(null), 380);
+    setSavedIds((prev) =>
+      prev.includes(productId) ? prev.filter((id) => id !== productId) : [productId, ...prev]
+    );
     const updated = await api.toggleSaved(productId);
     setSavedIds(updated);
+  };
+
+  const handleVoiceSearch = () => {
+    const win = window as unknown as {
+      SpeechRecognition?: new () => {
+        lang: string;
+        interimResults: boolean;
+        onresult: (ev: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void;
+        onerror: () => void;
+        onend: () => void;
+        start: () => void;
+      };
+      webkitSpeechRecognition?: new () => {
+        lang: string;
+        interimResults: boolean;
+        onresult: (ev: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void;
+        onerror: () => void;
+        onend: () => void;
+        start: () => void;
+      };
+    };
+    const SpeechRec = win.SpeechRecognition || win.webkitSpeechRecognition;
+    if (!SpeechRec) {
+      showToast('Voice search is unavailable on this browser; type to search.');
+      return;
+    }
+    const rec = new SpeechRec();
+    rec.lang = 'en-IN';
+    rec.interimResults = false;
+    setListeningVoice(true);
+    rec.onresult = (event) => {
+      const spoken = event.results?.[0]?.[0]?.transcript || '';
+      if (spoken) {
+        setSearchQuery(spoken.trim());
+        showToast(`Searched: "${spoken.trim()}"`);
+      }
+    };
+    rec.onerror = () => {
+      setListeningVoice(false);
+      showToast('Could not hear voice clearly.');
+    };
+    rec.onend = () => setListeningVoice(false);
+    rec.start();
   };
 
   const cartQtyMap = useMemo(() => {
@@ -246,13 +482,11 @@ export function App() {
     });
   }, [products, categoryFilter, searchQuery]);
 
-  const popularProducts = useMemo(() => products.filter((p) => p.popular), [products]);
   const savedProducts = useMemo(
     () => products.filter((p) => savedIds.includes(p.id)),
     [products, savedIds]
   );
 
-  // Preview pricing summary synced with server rules
   const activeOrdersCount = orders.filter((o) => o.orderStatus !== 'CANCELLED').length;
   const isThirdOrderLoyalty = (activeOrdersCount + 1) % 3 === 0;
 
@@ -307,10 +541,12 @@ export function App() {
         cartItems: cart.items.map((i) => ({ productId: i.product.id, quantity: i.quantity })),
       });
       setLiveBackend(res.liveBackend);
+      setCart({ items: [], subtotal: 0, totalUnits: 0 });
+      setOrders((prev) => [res.data, ...prev]);
       setActiveOrderModal(res.data);
       setPromoCode('');
       setCheckoutNotes('');
-      await loadAll(user);
+      syncCatalogAndOrders(user).catch(() => {});
     } catch (err) {
       setCheckoutError(err instanceof Error ? err.message : 'Unable to place order');
     } finally {
@@ -321,15 +557,82 @@ export function App() {
   const handleConfirmUpi = async (orderId: number, utr: string) => {
     const updated = await api.confirmUpi(orderId, utr);
     setActiveOrderModal(updated);
-    await loadAll(user);
+    setOrders((prev) => prev.map((o) => (o.id === orderId ? updated : o)));
   };
 
-  const handleSaveApiOverride = async () => {
-    setApiBaseUrlOverride(apiUrlInput);
-    const ok = await api.checkHealth();
-    setLiveBackend(ok);
-    showToast(ok ? 'Connected to Spring Boot server!' : 'Saved URL (backend currently offline)');
-    await loadAll(user);
+  const handleSubmitFeedback = async (orderId: number, rating: number, comment: string) => {
+    const updated = await api.submitFeedback(orderId, rating, comment);
+    setTrackingOrder(updated);
+    setOrders((prev) => prev.map((o) => (o.id === orderId ? updated : o)));
+  };
+
+  // Optimistic Admin handlers (zero lag!)
+  const refreshAnalyticsQuiet = () => {
+    api.adminGetAnalytics().then(setAnalytics).catch(() => {});
+  };
+
+  const handleAdminSaveProduct = async (p: Omit<Product, 'id'>, id?: number) => {
+    const saved = await api.adminSaveProduct(p, id);
+    setAdminProducts((prev) =>
+      id ? prev.map((item) => (item.id === id ? saved : item)) : [saved, ...prev]
+    );
+    setProducts((prev) => {
+      const filtered = prev.filter((item) => item.id !== saved.id);
+      return saved.available ? [saved, ...filtered] : filtered;
+    });
+    refreshAnalyticsQuiet();
+  };
+
+  const handleAdminDeleteProduct = async (id: number) => {
+    const prevAdmin = adminProducts;
+    const prevPublic = products;
+    setAdminProducts((p) => p.filter((item) => item.id !== id));
+    setProducts((p) => p.filter((item) => item.id !== id));
+    try {
+      await api.adminDeleteProduct(id);
+      refreshAnalyticsQuiet();
+    } catch (err) {
+      setAdminProducts(prevAdmin);
+      setProducts(prevPublic);
+      showToast(err instanceof Error ? err.message : 'Unable to delete product');
+    }
+  };
+
+  const handleAdminCreateOffer = async (offer: Omit<Offer, 'id'>) => {
+    const created = await api.adminCreateOffer(offer);
+    setAdminOffers((prev) => [created, ...prev.filter((o) => o.code !== created.code)]);
+    setOffers((prev) =>
+      created.active ? [created, ...prev.filter((o) => o.code !== created.code)] : prev
+    );
+    refreshAnalyticsQuiet();
+  };
+
+  const handleAdminToggleOffer = async (offer: Offer) => {
+    const optimistic = { ...offer, active: !offer.active };
+    setAdminOffers((prev) => prev.map((o) => (o.id === offer.id ? optimistic : o)));
+    const saved = await api.adminToggleOffer(offer);
+    setAdminOffers((prev) => prev.map((o) => (o.id === offer.id ? saved : o)));
+    setOffers((prev) =>
+      saved.active
+        ? prev.some((o) => o.id === saved.id)
+          ? prev.map((o) => (o.id === saved.id ? saved : o))
+          : [saved, ...prev]
+        : prev.filter((o) => o.id !== saved.id)
+    );
+  };
+
+  const handleAdminDeleteOffer = async (id: number) => {
+    setAdminOffers((prev) => prev.filter((o) => o.id !== id));
+    setOffers((prev) => prev.filter((o) => o.id !== id));
+    await api.adminDeleteOffer(id);
+    refreshAnalyticsQuiet();
+  };
+
+  const handleAdminUpdateOrderStatus = async (orderId: number, status: OrderStatus) => {
+    const updated = await api.adminUpdateOrderStatus(orderId, status);
+    setAdminOrders((prev) => prev.map((o) => (o.id === orderId ? updated : o)));
+    setOrders((prev) => prev.map((o) => (o.id === orderId ? updated : o)));
+    refreshAnalyticsQuiet();
   };
 
   return (
@@ -354,7 +657,7 @@ export function App() {
             <div>
               <div style={{ fontWeight: 800, fontSize: 15 }}>Maati Ka Sweets and Snacks</div>
               <div style={{ fontSize: 12, color: 'var(--ink-secondary)' }}>
-                Atharv Khare · SICA College Indore · Android &amp; Web Admin Preview
+                Atharv Khare · SICA College Indore · Android &amp; Web Admin
               </div>
             </div>
           </div>
@@ -429,23 +732,15 @@ export function App() {
               products={adminProducts.length ? adminProducts : products}
               offers={adminOffers.length ? adminOffers : offers}
               orders={adminOrders.length ? adminOrders : orders}
+              analytics={analytics}
               liveBackend={liveBackend}
-              onSaveProduct={async (p, id) => {
-                await api.adminSaveProduct(p, id);
-                await loadAll(user);
-              }}
-              onDeleteProduct={async (id) => {
-                await api.adminDeleteProduct(id);
-                await loadAll(user);
-              }}
-              onToggleOffer={async (offer) => {
-                await api.adminToggleOffer(offer);
-                await loadAll(user);
-              }}
-              onUpdateOrderStatus={async (orderId, status) => {
-                await api.adminUpdateOrderStatus(orderId, status);
-                await loadAll(user);
-              }}
+              onSaveProduct={handleAdminSaveProduct}
+              onDeleteProduct={handleAdminDeleteProduct}
+              onSuggestCopy={api.adminSuggestCopy}
+              onCreateOffer={handleAdminCreateOffer}
+              onToggleOffer={handleAdminToggleOffer}
+              onDeleteOffer={handleAdminDeleteOffer}
+              onUpdateOrderStatus={handleAdminUpdateOrderStatus}
               onRefresh={() => loadAll(user)}
               onSwitchToMobile={async () => {
                 if (savedCustomerSession) {
@@ -520,8 +815,10 @@ export function App() {
             )}
 
             {showAuthScreen ? (
-              <section className="anim-screen phone-scroll" style={{ padding: 16, display: 'grid', gap: 16 }}>
-                {/* Reel-style Green Hero Login Card */}
+              <section
+                className="anim-screen phone-scroll"
+                style={{ padding: 16, display: 'flex', flexDirection: 'column', gap: 16 }}
+              >
                 <div
                   className="hero-gradient"
                   style={{
@@ -585,7 +882,6 @@ export function App() {
                   </div>
                 </div>
 
-                {/* Auth Card */}
                 <div className="surface-card" style={{ padding: 20, display: 'grid', gap: 14 }}>
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                     <h1 style={{ margin: 0, fontSize: 22, fontWeight: 800 }}>
@@ -689,28 +985,14 @@ export function App() {
                     <div style={{ fontSize: 11.5, color: 'var(--ink-muted)', textAlign: 'center' }}>
                       Quick Presentation Access
                     </div>
-                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
-                      <button
-                        type="button"
-                        onClick={handleContinueGuest}
-                        className="pill-btn pill-btn-soft"
-                        style={{ minHeight: 40, fontSize: 12.5 }}
-                      >
-                        Demo Customer
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setAuthScreenMode('login');
-                          setLoginEmail('admin@maatika.in');
-                          setLoginPassword('MaatiAdmin@2026');
-                        }}
-                        className="pill-btn pill-btn-outline"
-                        style={{ minHeight: 40, fontSize: 12.5 }}
-                      >
-                        Fill Founder Admin
-                      </button>
-                    </div>
+                    <button
+                      type="button"
+                      onClick={handleContinueGuest}
+                      className="pill-btn pill-btn-soft"
+                      style={{ minHeight: 40, fontSize: 12.5 }}
+                    >
+                      Continue as Demo Customer
+                    </button>
                   </div>
                 </div>
               </section>
@@ -718,8 +1000,10 @@ export function App() {
               <>
                 <div className="phone-scroll" style={{ padding: '14px 16px 20px' }}>
                   {activeTab === 'home' && (
-                    <div className="anim-screen" style={{ display: 'flex', flexDirection: 'column', gap: 16, minWidth: 0 }}>
-                      {/* Header Location & Bell */}
+                    <div
+                      className="anim-screen"
+                      style={{ display: 'flex', flexDirection: 'column', gap: 16, minWidth: 0 }}
+                    >
                       <header style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
                         <button
                           type="button"
@@ -758,58 +1042,35 @@ export function App() {
                           </div>
                         </button>
 
-                        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                          {user?.role === 'ADMIN' && !isNative && (
-                            <button
-                              type="button"
-                              onClick={() => setSurfaceMode('admin')}
-                              aria-label="Open Admin Console"
-                              style={{
-                                height: 40,
-                                padding: '0 12px',
-                                borderRadius: 999,
-                                border: '1px solid var(--border-subtle)',
-                                background: 'var(--green-pale)',
-                                color: 'var(--green-deep)',
-                                fontWeight: 700,
-                                fontSize: 12,
-                                cursor: 'pointer',
-                              }}
-                            >
-                              Admin
-                            </button>
-                          )}
-
-                          <button
-                            type="button"
-                            onClick={() => setShowNotifications(!showNotifications)}
-                            aria-label="Notifications"
+                        <button
+                          type="button"
+                          onClick={() => setShowNotifications(!showNotifications)}
+                          aria-label="Notifications"
+                          style={{
+                            width: 42,
+                            height: 42,
+                            borderRadius: '50%',
+                            border: '1px solid var(--border-subtle)',
+                            background: '#ffffff',
+                            display: 'grid',
+                            placeItems: 'center',
+                            cursor: 'pointer',
+                            position: 'relative',
+                          }}
+                        >
+                          <Bell size={18} />
+                          <span
                             style={{
-                              width: 42,
-                              height: 42,
+                              position: 'absolute',
+                              top: 9,
+                              right: 10,
+                              width: 8,
+                              height: 8,
                               borderRadius: '50%',
-                              border: '1px solid var(--border-subtle)',
-                              background: '#ffffff',
-                              display: 'grid',
-                              placeItems: 'center',
-                              cursor: 'pointer',
-                              position: 'relative',
+                              background: 'var(--green-lime)',
                             }}
-                          >
-                            <Bell size={18} />
-                            <span
-                              style={{
-                                position: 'absolute',
-                                top: 9,
-                                right: 10,
-                                width: 8,
-                                height: 8,
-                                borderRadius: '50%',
-                                background: 'var(--green-lime)',
-                              }}
-                            />
-                          </button>
-                        </div>
+                          />
+                        </button>
                       </header>
 
                       {editingLocation && (
@@ -821,7 +1082,12 @@ export function App() {
                               setCheckoutAddress(e.target.value);
                             }}
                             placeholder="Enter Indore address"
-                            style={{ ...cleanInput, border: '1px solid var(--border-subtle)', borderRadius: 12, padding: '8px 12px' }}
+                            style={{
+                              ...cleanInput,
+                              border: '1px solid var(--border-subtle)',
+                              borderRadius: 12,
+                              padding: '8px 12px',
+                            }}
                           />
                           <button
                             type="button"
@@ -842,13 +1108,50 @@ export function App() {
                           </div>
                           <div style={{ fontSize: 12.5, color: 'var(--green-deep)', fontWeight: 600 }}>
                             {isThirdOrderLoyalty
-                              ? 'Your 3rd order 10% loyalty discount is unlocked!'
+                              ? 'Temp Loyalty Coupon THIRD10 (10% OFF) unlocked!'
                               : `Loyalty progress: ${activeOrdersCount % 3}/3 towards 10% OFF.`}
                           </div>
                         </div>
                       )}
 
-                      {/* Reel-style Green Gradient Promo Banner */}
+                      {/* Active Live Order Banner */}
+                      {orders.some((o) => ['PLACED', 'PREPARING', 'PACKED', 'OUT_FOR_DELIVERY'].includes(o.orderStatus)) && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const activeOrd = orders.find((o) =>
+                              ['PLACED', 'PREPARING', 'PACKED', 'OUT_FOR_DELIVERY'].includes(o.orderStatus)
+                            );
+                            if (activeOrd) setTrackingOrder(activeOrd);
+                          }}
+                          className="surface-card interactive"
+                          style={{
+                            padding: '11px 14px',
+                            background: 'var(--green-pale)',
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'space-between',
+                            gap: 10,
+                            textAlign: 'left',
+                            cursor: 'pointer',
+                          }}
+                        >
+                          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                            <Bike size={18} color="#2c5419" />
+                            <div>
+                              <div style={{ fontWeight: 800, fontSize: 13, color: 'var(--green-deep)' }}>
+                                Live Order Active · Track Rider
+                              </div>
+                              <div style={{ fontSize: 11.5, color: 'var(--ink-secondary)' }}>
+                                Tap to view kitchen &amp; delivery progress
+                              </div>
+                            </div>
+                          </div>
+                          <ArrowRight size={16} color="#2c5419" />
+                        </button>
+                      )}
+
+                      {/* Promo Banner */}
                       <div
                         className="hero-gradient"
                         style={{
@@ -918,11 +1221,11 @@ export function App() {
                         />
                       </div>
 
-                      {/* Search Bar */}
+                      {/* Search Bar with Voice Search */}
                       <div
                         className="surface-card"
                         style={{
-                          padding: '6px 14px',
+                          padding: '6px 10px 6px 14px',
                           borderRadius: 999,
                           display: 'flex',
                           alignItems: 'center',
@@ -937,6 +1240,25 @@ export function App() {
                           placeholder="Search Puran Poli, Modak, Chakli..."
                           style={{ ...cleanInput, padding: '8px 0', fontSize: 14 }}
                         />
+                        <button
+                          type="button"
+                          onClick={handleVoiceSearch}
+                          aria-label="Voice search sweets"
+                          style={{
+                            width: 36,
+                            height: 36,
+                            borderRadius: '50%',
+                            border: 'none',
+                            background: listeningVoice ? 'var(--green-primary)' : 'var(--surface-soft)',
+                            color: listeningVoice ? '#ffffff' : 'var(--green-deep)',
+                            display: 'grid',
+                            placeItems: 'center',
+                            cursor: 'pointer',
+                            flexShrink: 0,
+                          }}
+                        >
+                          <Mic size={16} />
+                        </button>
                       </div>
 
                       {/* Category Chips */}
@@ -974,14 +1296,14 @@ export function App() {
                         })}
                       </div>
 
-                      {/* Order Again / Popular Strip */}
-                      {categoryFilter === 'ALL' && !searchQuery && popularProducts.length > 0 && (
+                      {/* Recommended for You */}
+                      {categoryFilter === 'ALL' && !searchQuery && recommended.length > 0 && (
                         <div style={{ minWidth: 0 }}>
                           <h2 style={{ margin: '0 0 10px', fontSize: 16.5, fontWeight: 800 }}>
-                            Order Again &amp; Classics
+                            Recommended for You
                           </h2>
                           <div className="no-scrollbar" style={{ display: 'flex', gap: 10, overflowX: 'auto', paddingBottom: 4 }}>
-                            {popularProducts.slice(0, 4).map((item) => (
+                            {recommended.map((item) => (
                               <div
                                 key={item.id}
                                 className="surface-card interactive"
@@ -1020,7 +1342,7 @@ export function App() {
                         </div>
                       )}
 
-                      {/* Deals for You Row */}
+                      {/* Deals for You */}
                       {categoryFilter === 'ALL' && !searchQuery && (
                         <div style={{ minWidth: 0 }}>
                           <h2 style={{ margin: '0 0 10px', fontSize: 16.5, fontWeight: 800 }}>Deals for You</h2>
@@ -1037,12 +1359,14 @@ export function App() {
                               }}
                             >
                               <div style={{ fontSize: 11, fontWeight: 800, color: 'var(--green-deep)' }}>
-                                3RD ORDER REWARD
+                                3RD ORDER COUPON
                               </div>
-                              <div style={{ fontSize: 15, fontWeight: 800, marginTop: 2 }}>10% OFF</div>
+                              <div style={{ fontSize: 15, fontWeight: 800, marginTop: 2 }}>
+                                {isThirdOrderLoyalty ? 'THIRD10 READY' : '10% OFF'}
+                              </div>
                               <div style={{ fontSize: 11.5, color: 'var(--ink-secondary)', marginTop: 3 }}>
                                 {isThirdOrderLoyalty
-                                  ? 'Unlocked on next bill!'
+                                  ? 'Unlocked! Auto-applies now'
                                   : `${activeOrdersCount % 3}/3 orders placed`}
                               </div>
                             </button>
@@ -1050,9 +1374,10 @@ export function App() {
                             <button
                               type="button"
                               onClick={() => {
-                                setPromoCode('FARAL15');
+                                setOrderType('BULK_OFFICE');
+                                setPromoCode('OFFICE12');
                                 setActiveTab('cart');
-                                showToast('FARAL15 selected for checkout');
+                                showToast('Bulk Office 12% discount applied');
                               }}
                               className="surface-card interactive"
                               style={{
@@ -1063,11 +1388,11 @@ export function App() {
                               }}
                             >
                               <div style={{ fontSize: 11, fontWeight: 800, color: '#9c5207' }}>
-                                FESTIVE BOXES
+                                BULK OFFICE AUTO
                               </div>
-                              <div style={{ fontSize: 15, fontWeight: 800, marginTop: 2 }}>15% OFF</div>
+                              <div style={{ fontSize: 15, fontWeight: 800, marginTop: 2 }}>12% OFF</div>
                               <div style={{ fontSize: 11.5, color: 'var(--ink-secondary)', marginTop: 3 }}>
-                                Code FARAL15 on ₹650+
+                                Auto on ₹1500+ Bulk Boxes
                               </div>
                             </button>
                           </div>
@@ -1224,7 +1549,7 @@ export function App() {
                   )}
 
                   {activeTab === 'saved' && (
-                    <div className="anim-screen" style={{ display: 'grid', gap: 14 }}>
+                    <div className="anim-screen" style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
                       <h1 style={{ margin: 0, fontSize: 20, fontWeight: 800 }}>Saved Favourites</h1>
                       {savedProducts.length === 0 ? (
                         <div className="surface-card" style={{ padding: 26, textAlign: 'center', display: 'grid', gap: 10 }}>
@@ -1272,7 +1597,7 @@ export function App() {
                   )}
 
                   {activeTab === 'cart' && (
-                    <div className="anim-screen" style={{ display: 'grid', gap: 14 }}>
+                    <div className="anim-screen" style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
                       <h1 style={{ margin: 0, fontSize: 20, fontWeight: 800 }}>Cart &amp; UPI Checkout</h1>
                       {cart.items.length === 0 ? (
                         <div className="surface-card" style={{ padding: 26, textAlign: 'center', display: 'grid', gap: 10 }}>
@@ -1344,7 +1669,6 @@ export function App() {
                             ))}
                           </div>
 
-                          {/* Order Type + Promo */}
                           <div className="surface-card" style={{ padding: 14, display: 'grid', gap: 10 }}>
                             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
                               <button
@@ -1366,24 +1690,21 @@ export function App() {
                               </button>
                             </div>
 
-                            <div style={{ display: 'flex', gap: 8 }}>
-                              <input
-                                value={promoCode}
-                                onChange={(e) => setPromoCode(e.target.value.toUpperCase())}
-                                placeholder="Promo code (FARAL15, OFFICE12)"
-                                style={{ ...cleanInput, border: '1px solid var(--border-subtle)', borderRadius: 12, padding: '9px 12px', fontSize: 13 }}
-                              />
-                            </div>
+                            <input
+                              value={promoCode}
+                              onChange={(e) => setPromoCode(e.target.value.toUpperCase())}
+                              placeholder="Promo / Gift code (FARAL15, OFFICE12)"
+                              style={{ ...cleanInput, border: '1px solid var(--border-subtle)', borderRadius: 12, padding: '9px 12px', fontSize: 13 }}
+                            />
 
                             {isThirdOrderLoyalty && (
                               <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--green-deep)' }}>
                                 <Sparkles size={13} style={{ verticalAlign: 'middle', marginRight: 4 }} />
-                                3rd Order Loyalty: 10% automatic discount active!
+                                3rd Order Loyalty Coupon (10% OFF) auto-applied!
                               </div>
                             )}
                           </div>
 
-                          {/* Customer Delivery Details */}
                           <div className="surface-card" style={{ padding: 14, display: 'grid', gap: 9 }}>
                             <input
                               required
@@ -1433,7 +1754,6 @@ export function App() {
                             </div>
                           </div>
 
-                          {/* Bill Totals */}
                           <div className="surface-card" style={{ padding: 14, display: 'grid', gap: 6, fontSize: 13.5 }}>
                             <div style={{ display: 'flex', justifyContent: 'space-between' }}>
                               <span>Subtotal</span>
@@ -1484,8 +1804,23 @@ export function App() {
                   )}
 
                   {activeTab === 'offers' && (
-                    <div className="anim-screen" style={{ display: 'grid', gap: 12 }}>
-                      <h1 style={{ margin: 0, fontSize: 20, fontWeight: 800 }}>Maati Ka Offers</h1>
+                    <div className="anim-screen" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+                      <h1 style={{ margin: 0, fontSize: 20, fontWeight: 800 }}>Maati Ka Offers &amp; Coupons</h1>
+
+                      <div
+                        className="hero-gradient"
+                        style={{ borderRadius: 20, padding: 14, display: 'grid', gap: 4 }}
+                      >
+                        <div style={{ fontWeight: 800, fontSize: 14.5 }}>
+                          {isThirdOrderLoyalty
+                            ? '3rd Order Temporary Loyalty Coupon Unlocked!'
+                            : `Place ${3 - (activeOrdersCount % 3)} more order(s) to unlock 3rd Order Coupon`}
+                        </div>
+                        <div style={{ fontSize: 12.5, opacity: 0.92 }}>
+                          Completed orders: {activeOrdersCount} · Code THIRD10 applies automatically on every 3rd order.
+                        </div>
+                      </div>
+
                       {offers.map((offer) => (
                         <div key={offer.id} className="surface-card" style={{ padding: 16, display: 'grid', gap: 8 }}>
                           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
@@ -1526,14 +1861,14 @@ export function App() {
                   )}
 
                   {activeTab === 'profile' && (
-                    <div className="anim-screen" style={{ display: 'grid', gap: 14 }}>
+                    <div className="anim-screen" style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
                       <div className="surface-card" style={{ padding: 16, display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10 }}>
                         <div>
                           <div style={{ fontWeight: 800, fontSize: 17 }}>{user?.fullName || 'Guest User'}</div>
                           <div style={{ fontSize: 12.5, color: 'var(--ink-secondary)' }}>{user?.email || 'Not signed in'}</div>
                           <div style={{ fontSize: 12, color: 'var(--green-deep)', fontWeight: 700, marginTop: 4 }}>
                             <ShieldCheck size={13} style={{ verticalAlign: 'middle', marginRight: 4 }} />
-                            Loyalty Counter: {activeOrdersCount % 3}/3 orders
+                            Loyalty Progress: {activeOrdersCount % 3}/3 orders
                           </div>
                         </div>
                         <button
@@ -1550,11 +1885,11 @@ export function App() {
 
                       <div>
                         <h2 style={{ margin: '0 0 10px', fontSize: 16.5, fontWeight: 800 }}>
-                          Orders &amp; Thermal Bills ({orders.length})
+                          Orders, Live Tracking &amp; Bills ({orders.length})
                         </h2>
                         {orders.length === 0 ? (
                           <div className="surface-card" style={{ padding: 18, fontSize: 13, color: 'var(--ink-secondary)' }}>
-                            No orders placed yet. Checkout from your Cart to inspect dynamic UPI QR &amp; Thermal PDF receipts.
+                            No orders placed yet. Checkout from your Cart to inspect live tracking, dynamic UPI QR, and Thermal PDF bills.
                           </div>
                         ) : (
                           <div style={{ display: 'grid', gap: 10 }}>
@@ -1581,60 +1916,39 @@ export function App() {
                                   </span>
                                 </div>
 
-                                <div style={{ display: 'flex', gap: 8 }}>
+                                <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                                  <button
+                                    type="button"
+                                    onClick={() => setTrackingOrder(order)}
+                                    className="pill-btn pill-btn-soft"
+                                    style={{ flex: 1, minHeight: 38, fontSize: 12, padding: '0 10px' }}
+                                  >
+                                    <Bike size={14} />
+                                    Track Live
+                                  </button>
                                   <button
                                     type="button"
                                     onClick={() => setActiveOrderModal(order)}
-                                    className="pill-btn pill-btn-soft"
-                                    style={{ flex: 1, minHeight: 38, fontSize: 12.5 }}
+                                    className="pill-btn pill-btn-outline"
+                                    style={{ flex: 1, minHeight: 38, fontSize: 12, padding: '0 10px' }}
                                   >
                                     <PackageCheck size={14} />
-                                    UPI QR &amp; Bill
+                                    UPI QR
                                   </button>
                                   <button
                                     type="button"
                                     onClick={() => downloadThermalReceiptPdf(order)}
                                     className="pill-btn pill-btn-primary"
-                                    style={{ flex: 1, minHeight: 38, fontSize: 12.5 }}
+                                    style={{ flex: 1, minHeight: 38, fontSize: 12, padding: '0 10px' }}
                                   >
                                     <Receipt size={14} />
-                                    Thermal PDF
+                                    Bill PDF
                                   </button>
                                 </div>
                               </div>
                             ))}
                           </div>
                         )}
-                      </div>
-
-                      {/* Backend Connection Card */}
-                      <div className="surface-card" style={{ padding: 14, display: 'grid', gap: 8 }}>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontWeight: 700, fontSize: 13 }}>
-                          <Server size={15} color="#4e8a20" />
-                          Spring Boot API Endpoint
-                        </div>
-                        <div style={{ fontSize: 12, color: 'var(--ink-secondary)' }}>
-                          {liveBackend
-                            ? 'Live Java Spring Boot + MySQL connected.'
-                            : 'Preview Mode active locally until Spring Boot starts on :8080.'}
-                        </div>
-                        <div style={{ display: 'flex', gap: 8 }}>
-                          <input
-                            value={apiUrlInput}
-                            onChange={(e) => setApiUrlInput(e.target.value)}
-                            placeholder="http://10.0.2.2:8080 or https://api..."
-                            style={fieldBox}
-                          />
-                          <button
-                            type="button"
-                            onClick={handleSaveApiOverride}
-                            className="pill-btn pill-btn-soft"
-                            style={{ minHeight: 38, padding: '0 14px', fontSize: 12.5 }}
-                          >
-                            <CheckCircle2 size={14} />
-                            Test
-                          </button>
-                        </div>
                       </div>
                     </div>
                   )}
@@ -1710,6 +2024,14 @@ export function App() {
           order={activeOrderModal}
           onConfirmUpi={handleConfirmUpi}
           onClose={() => setActiveOrderModal(null)}
+        />
+      )}
+
+      {trackingOrder && (
+        <DeliveryTrackerModal
+          order={trackingOrder}
+          onSubmitFeedback={handleSubmitFeedback}
+          onClose={() => setTrackingOrder(null)}
         />
       )}
     </div>

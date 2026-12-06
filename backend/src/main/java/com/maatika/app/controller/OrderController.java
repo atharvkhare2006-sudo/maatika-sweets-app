@@ -45,4 +45,14 @@ public class OrderController {
         User user = authService.getByEmail(auth.getName());
         return orderService.confirmUpiPayment(user, orderId, request.upiReference());
     }
+
+    @PostMapping("/{orderId}/feedback")
+    public OrderDto submitFeedback(
+            Authentication auth,
+            @PathVariable Long orderId,
+            @Valid @RequestBody FeedbackRequest request
+    ) {
+        User user = authService.getByEmail(auth.getName());
+        return orderService.submitFeedback(user, orderId, request);
+    }
 }

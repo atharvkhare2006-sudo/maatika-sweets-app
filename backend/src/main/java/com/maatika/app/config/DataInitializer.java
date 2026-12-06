@@ -78,6 +78,12 @@ public class DataInitializer implements CommandLineRunner {
     }
 
     private void seedProducts() {
+        productRepository.findBySlug("anarse").ifPresent(anarse -> {
+            if ("/images/anarse.svg".equals(anarse.getImageUrl())) {
+                anarse.setImageUrl("/images/anarse.jpg");
+                productRepository.save(anarse);
+            }
+        });
         if (productRepository.count() > 0) {
             return;
         }
@@ -93,7 +99,7 @@ public class DataInitializer implements CommandLineRunner {
                 makeProduct("anarse", "Sesame Anarse", Product.Category.SWEETS, "Diwali Faral",
                         "Traditional fermented rice-jaggery discs coated in toasted white sesame and poppy seeds.",
                         "250g Sealed", "250.00", Product.DeliveryMode.COURIER_READY, "14-day Shelf Life",
-                        "MK-AN-208", "FSSAI Sealed Pack", "/images/anarse.svg", false, 45),
+                        "MK-AN-208", "FSSAI Sealed Pack", "/images/anarse.jpg", false, 45),
                 makeProduct("chakli", "Bhajani Chakli", Product.Category.SNACKS, "Diwali Faral",
                         "Crisp roasted multi-grain bhajani spirals spiced with cumin, ajwain, and sesame.",
                         "250g Sealed", "240.00", Product.DeliveryMode.COURIER_READY, "21-day Shelf Life",

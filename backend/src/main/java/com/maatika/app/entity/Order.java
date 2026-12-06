@@ -92,6 +92,21 @@ public class Order {
     @Column(name = "order_status", nullable = false, length = 30)
     private OrderStatus orderStatus = OrderStatus.PLACED;
 
+    @Column(name = "delivery_boy_name", length = 100)
+    private String deliveryBoyName;
+
+    @Column(name = "delivery_boy_phone", length = 20)
+    private String deliveryBoyPhone;
+
+    @Column(name = "eta_minutes")
+    private Integer etaMinutes;
+
+    @Column(name = "feedback_rating")
+    private Integer feedbackRating;
+
+    @Column(name = "feedback_comment", length = 400)
+    private String feedbackComment;
+
     @Column(length = 255)
     private String notes;
 
@@ -164,6 +179,21 @@ public class Order {
 
     public OrderStatus getOrderStatus() { return orderStatus; }
     public void setOrderStatus(OrderStatus orderStatus) { this.orderStatus = orderStatus; }
+
+    public String getDeliveryBoyName() { return deliveryBoyName; }
+    public void setDeliveryBoyName(String deliveryBoyName) { this.deliveryBoyName = deliveryBoyName; }
+
+    public String getDeliveryBoyPhone() { return deliveryBoyPhone; }
+    public void setDeliveryBoyPhone(String deliveryBoyPhone) { this.deliveryBoyPhone = deliveryBoyPhone; }
+
+    public Integer getEtaMinutes() { return etaMinutes; }
+    public void setEtaMinutes(Integer etaMinutes) { this.etaMinutes = etaMinutes; }
+
+    public Integer getFeedbackRating() { return feedbackRating; }
+    public void setFeedbackRating(Integer feedbackRating) { this.feedbackRating = feedbackRating; }
+
+    public String getFeedbackComment() { return feedbackComment; }
+    public void setFeedbackComment(String feedbackComment) { this.feedbackComment = feedbackComment; }
 
     public String getNotes() { return notes; }
     public void setNotes(String notes) { this.notes = notes; }

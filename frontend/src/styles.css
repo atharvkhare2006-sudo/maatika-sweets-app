@@ -161,10 +161,12 @@ a:focus-visible {
 
 .phone-frame.native-frame {
   width: 100%;
-  max-height: none;
+  height: 100dvh;
+  max-height: 100dvh;
   border: none;
   border-radius: 0;
   box-shadow: none;
+  overflow: hidden;
   padding-top: env(safe-area-inset-top);
 }
 
@@ -374,8 +376,8 @@ a:focus-visible {
   border-top: 1px solid var(--border-subtle);
   display: grid;
   grid-template-columns: repeat(5, 1fr);
-  padding: 6px 8px calc(8px + env(safe-area-inset-bottom));
-  z-index: 30;
+  padding: 6px 8px max(10px, env(safe-area-inset-bottom));
+  z-index: 40;
 }
 
 .bottom-nav-btn {

@@ -1,6 +1,7 @@
 import { Capacitor } from '@capacitor/core';
 import { buildDynamicUpiUri } from './upi';
 import type {
+  AdminAnalytics,
   CartSummary,
   Offer,
   Order,
@@ -9,14 +10,14 @@ import type {
   PaymentMethod,
   PaymentStatus,
   Product,
+  ProductCategory,
   User,
 } from '../types';
 
 const TOKEN_KEY = 'maatika_token';
 const USER_KEY = 'maatika_user';
-const API_URL_KEY = 'maatika_api_override';
-const DEMO_PRODUCTS_KEY = 'maatika_demo_products_v1';
-const DEMO_OFFERS_KEY = 'maatika_demo_offers_v1';
+const DEMO_PRODUCTS_KEY = 'maatika_demo_products_v2';
+const DEMO_OFFERS_KEY = 'maatika_demo_offers_v2';
 const DEMO_CART_KEY = 'maatika_demo_cart_v1';
 const DEMO_SAVED_KEY = 'maatika_demo_saved_v1';
 const DEMO_ORDERS_KEY = 'maatika_demo_orders_v1';
@@ -74,7 +75,7 @@ const INITIAL_PRODUCTS: Product[] = [
     prepTimeLabel: '14-day Shelf Life',
     batchCode: 'MK-AN-208',
     fssaiBadge: 'FSSAI Sealed Pack',
-    imageUrl: '/images/anarse.svg',
+    imageUrl: '/images/anarse.jpg',
     popular: false,
     available: true,
     stockPacks: 45,
@@ -181,7 +182,7 @@ const INITIAL_OFFERS: Offer[] = [
     id: 1,
     code: 'THIRD10',
     title: '10% OFF on 3rd Order',
-    subtitle: 'Automatic loyalty reward applied when you place your 3rd Maati Ka order.',
+    subtitle: 'Automatic loyalty coupon unlocked after your first 2 Maati Ka orders.',
     badgeText: 'LOYALTY 10%',
     discountPercent: 10,
     minOrderAmount: 0,
@@ -203,7 +204,7 @@ const INITIAL_OFFERS: Offer[] = [
     id: 3,
     code: 'OFFICE12',
     title: 'Bulk Office Festival Orders',
-    subtitle: 'Special 12% corporate & society festive pricing on orders of Rs. 1500+.',
+    subtitle: 'Auto-applied 12% corporate & society festive discount on orders of Rs. 1500+.',
     badgeText: 'BULK 12%',
     discountPercent: 12,
     minOrderAmount: 1500,
@@ -212,39 +213,25 @@ const INITIAL_OFFERS: Offer[] = [
   },
 ];
 
+export function generateBatchCode(productName: string): string {
+  const letters = productName.replace(/[^A-Za-z]/g, '').toUpperCase();
+  const prefix = letters.length >= 2 ? letters.slice(0, 2) : 'MK';
+  const now = new Date();
+  const mmdd = `${String(now.getMonth() + 1).padStart(2, '0')}${String(now.getDate()).padStart(2, '0')}`;
+  const num = Math.floor(100 + Math.random() * 900);
+  return `MK-${prefix}-${mmdd}-${num}`;
+}
+
 export function getApiBaseUrl(): string {
-  const override = localStorage.getItem(API_URL_KEY);
-  if (override) {
-    const clean = override.trim().replace(/\/$/, '');
-    return /^https?:\/\//i.test(clean) ? clean : `https://${clean}`;
-  }
   const envUrl = import.meta.env.VITE_API_BASE_URL as string | undefined;
   if (envUrl) {
     const clean = envUrl.trim().replace(/\/$/, '');
     return /^https?:\/\//i.test(clean) ? clean : `https://${clean}`;
   }
   if (Capacitor.isNativePlatform()) {
-    return 'http://10.0.2.2:8080';
+    return 'https://maatika-sweets-api.onrender.com';
   }
   return '';
-}
-
-export function setApiBaseUrlOverride(url: string): void {
-  if (!url.trim()) {
-    localStorage.removeItem(API_URL_KEY);
-  } else {
-    localStorage.setItem(API_URL_KEY, url.trim());
-  }
-}
-
-export { buildDynamicUpiUri };
-
-function normalizeDemoOrders(orders: Order[]): Order[] {
-  return orders.map((o) =>
-    o.upiUri && (o.upiUri.includes('maatika.indore') || !o.upiUri.includes('9238393961%40fam'))
-      ? { ...o, upiUri: buildDynamicUpiUri(o.totalAmount, o.orderNumber) }
-      : o
-  );
 }
 
 function readJson<T>(key: string, fallback: T): T {
@@ -266,7 +253,9 @@ function getDemoProducts(): Product[] {
     writeJson(DEMO_PRODUCTS_KEY, INITIAL_PRODUCTS);
     return INITIAL_PRODUCTS;
   }
-  return saved;
+  return saved.map((p) =>
+    p.imageUrl === '/images/anarse.svg' ? { ...p, imageUrl: '/images/anarse.jpg' } : p
+  );
 }
 
 function getDemoOffers(): Offer[] {
@@ -301,6 +290,16 @@ function toDemoCartSummary(): CartSummary {
   const subtotal = Number(items.reduce((s, i) => s + i.lineTotal, 0).toFixed(2));
   const totalUnits = items.reduce((s, i) => s + i.quantity, 0);
   return { items, subtotal, totalUnits };
+}
+
+function normalizeDemoOrders(orders: Order[]): Order[] {
+  return orders.map((o) => {
+    const fixedUri =
+      o.upiUri && (o.upiUri.includes('maatika.indore') || !o.upiUri.includes('9238393961%40fam'))
+        ? buildDynamicUpiUri(o.totalAmount, o.orderNumber)
+        : o.upiUri;
+    return { ...o, upiUri: fixedUri };
+  });
 }
 
 export interface ApiModeResult<T> {
@@ -369,15 +368,6 @@ export const authStorage = {
 };
 
 export const api = {
-  async checkHealth(): Promise<boolean> {
-    try {
-      await requestJson('/api/health');
-      return true;
-    } catch {
-      return false;
-    }
-  },
-
   async login(email: string, password: string): Promise<ApiModeResult<{ token: string; user: User }>> {
     try {
       const res = await requestJson<{ token: string; user: User }>('/api/auth/login', {
@@ -471,6 +461,17 @@ export const api = {
         },
         liveBackend: false,
       };
+    }
+  },
+
+  async getRecommendations(): Promise<Product[]> {
+    try {
+      return await requestJson<Product[]>('/api/products/recommendations');
+    } catch (err) {
+      if (!isNetworkFailure(err)) throw err;
+      return getDemoProducts()
+        .filter((p) => p.available && p.popular)
+        .slice(0, 4);
     }
   },
 
@@ -593,7 +594,6 @@ export const api = {
       }
     }
 
-    // Offline preview parity with OrderService.java rules
     const products = getDemoProducts();
     const offers = getDemoOffers();
     const existingOrders = readJson<Order[]>(DEMO_ORDERS_KEY, []);
@@ -674,6 +674,11 @@ export const api = {
       upiUri: buildDynamicUpiUri(totalAmount, orderNumber),
       upiReference: null,
       orderStatus: 'PLACED',
+      deliveryBoyName: null,
+      deliveryBoyPhone: null,
+      etaMinutes: 40,
+      feedbackRating: null,
+      feedbackComment: null,
       notes: payload.notes || null,
       createdAt: now.toISOString(),
       items: orderItems,
@@ -701,6 +706,28 @@ export const api = {
       o.id === orderId
         ? { ...o, upiReference: upiReference.trim(), paymentStatus: 'PAID_VERIFIED' as const }
         : o
+    );
+    writeJson(DEMO_ORDERS_KEY, updated);
+    const match = updated.find((o) => o.id === orderId);
+    if (!match) throw new Error('Order not found');
+    return match;
+  },
+
+  async submitFeedback(orderId: number, rating: number, comment: string): Promise<Order> {
+    const token = authStorage.getToken();
+    if (token && token !== 'offline-preview-token') {
+      try {
+        return await requestJson<Order>(`/api/orders/${orderId}/feedback`, {
+          method: 'POST',
+          body: JSON.stringify({ rating, comment }),
+        });
+      } catch (err) {
+        if (!isNetworkFailure(err)) throw err;
+      }
+    }
+    const existing = readJson<Order[]>(DEMO_ORDERS_KEY, []);
+    const updated = existing.map((o) =>
+      o.id === orderId ? { ...o, feedbackRating: rating, feedbackComment: comment.trim() } : o
     );
     writeJson(DEMO_ORDERS_KEY, updated);
     const match = updated.find((o) => o.id === orderId);
@@ -740,12 +767,16 @@ export const api = {
       }
     }
     const list = getDemoProducts();
+    const resolvedBatch = product.batchCode?.trim() || generateBatchCode(product.name);
     if (existingId) {
-      const updated = list.map((p) => (p.id === existingId ? { ...product, id: existingId } : p));
-      writeJson(DEMO_PRODUCTS_KEY, updated);
-      return { ...product, id: existingId };
+      const savedItem: Product = { ...product, batchCode: resolvedBatch, id: existingId };
+      writeJson(
+        DEMO_PRODUCTS_KEY,
+        list.map((p) => (p.id === existingId ? savedItem : p))
+      );
+      return savedItem;
     }
-    const created: Product = { ...product, id: Date.now() };
+    const created: Product = { ...product, batchCode: resolvedBatch, id: Date.now() };
     writeJson(DEMO_PRODUCTS_KEY, [created, ...list]);
     return created;
   },
@@ -760,8 +791,38 @@ export const api = {
         if (!isNetworkFailure(err)) throw err;
       }
     }
-    const list = getDemoProducts().filter((p) => p.id !== id);
-    writeJson(DEMO_PRODUCTS_KEY, list);
+    writeJson(
+      DEMO_PRODUCTS_KEY,
+      getDemoProducts().filter((p) => p.id !== id)
+    );
+  },
+
+  async adminSuggestCopy(
+    name: string,
+    category: ProductCategory,
+    festivalTag: string,
+    weightLabel: string
+  ): Promise<string> {
+    const token = authStorage.getToken();
+    if (token && token !== 'offline-preview-token') {
+      try {
+        const res = await requestJson<{ description: string }>('/api/admin/products/suggest-copy', {
+          method: 'POST',
+          body: JSON.stringify({ name, category, festivalTag, weightLabel }),
+        });
+        return res.description;
+      } catch (err) {
+        if (!isNetworkFailure(err)) throw err;
+      }
+    }
+    const tag = festivalTag || 'All-Year Traditional';
+    if (category === 'SWEETS') {
+      return `Handcrafted ${name} made fresh in small Indore batches with pure ghee and hygienic FSSAI-dated sealing (${weightLabel}, ${tag}).`;
+    }
+    if (category === 'SNACKS') {
+      return `Crisp small-batch ${name} seasoned with authentic Maharashtrian spices and sealed airtight for lasting crunch (${weightLabel}, ${tag}).`;
+    }
+    return `Curated ${name} gift assortment featuring batch-dated Maharashtrian sweets and snacks ready for celebrations (${weightLabel}, ${tag}).`;
   },
 
   async adminGetOffers(): Promise<Offer[]> {
@@ -774,6 +835,24 @@ export const api = {
       }
     }
     return getDemoOffers();
+  },
+
+  async adminCreateOffer(offer: Omit<Offer, 'id'>): Promise<Offer> {
+    const token = authStorage.getToken();
+    if (token && token !== 'offline-preview-token') {
+      try {
+        return await requestJson<Offer>('/api/admin/offers', {
+          method: 'POST',
+          body: JSON.stringify(offer),
+        });
+      } catch (err) {
+        if (!isNetworkFailure(err)) throw err;
+      }
+    }
+    const created: Offer = { ...offer, code: offer.code.trim().toUpperCase(), id: Date.now() };
+    const next = [created, ...getDemoOffers().filter((o) => o.code !== created.code)];
+    writeJson(DEMO_OFFERS_KEY, next);
+    return created;
   },
 
   async adminToggleOffer(offer: Offer): Promise<Offer> {
@@ -792,6 +871,22 @@ export const api = {
     const list = getDemoOffers().map((o) => (o.id === offer.id ? payload : o));
     writeJson(DEMO_OFFERS_KEY, list);
     return payload;
+  },
+
+  async adminDeleteOffer(id: number): Promise<void> {
+    const token = authStorage.getToken();
+    if (token && token !== 'offline-preview-token') {
+      try {
+        await requestJson<void>(`/api/admin/offers/${id}`, { method: 'DELETE' });
+        return;
+      } catch (err) {
+        if (!isNetworkFailure(err)) throw err;
+      }
+    }
+    writeJson(
+      DEMO_OFFERS_KEY,
+      getDemoOffers().filter((o) => o.id !== id)
+    );
   },
 
   async adminGetOrders(): Promise<Order[]> {
@@ -823,14 +918,138 @@ export const api = {
       }
     }
     const orders = readJson<Order[]>(DEMO_ORDERS_KEY, []);
-    const updated = orders.map((o) =>
-      o.id === orderId
-        ? { ...o, orderStatus, paymentStatus: paymentStatus ?? o.paymentStatus }
-        : o
-    );
+    const updated = orders.map((o) => {
+      if (o.id !== orderId) return o;
+      const riderName =
+        orderStatus === 'OUT_FOR_DELIVERY' && !o.deliveryBoyName ? 'Rohan Deshmukh' : o.deliveryBoyName;
+      const riderPhone =
+        orderStatus === 'OUT_FOR_DELIVERY' && !o.deliveryBoyPhone ? '+91 98260 44110' : o.deliveryBoyPhone;
+      const eta =
+        orderStatus === 'DELIVERED' || orderStatus === 'CANCELLED'
+          ? 0
+          : orderStatus === 'OUT_FOR_DELIVERY'
+            ? 15
+            : orderStatus === 'PACKED'
+              ? 22
+              : 30;
+      return {
+        ...o,
+        orderStatus,
+        paymentStatus: paymentStatus ?? o.paymentStatus,
+        deliveryBoyName: riderName,
+        deliveryBoyPhone: riderPhone,
+        etaMinutes: eta,
+      };
+    });
     writeJson(DEMO_ORDERS_KEY, updated);
     const match = updated.find((o) => o.id === orderId);
     if (!match) throw new Error('Order not found');
     return match;
+  },
+
+  async adminGetAnalytics(): Promise<AdminAnalytics> {
+    const token = authStorage.getToken();
+    if (token && token !== 'offline-preview-token') {
+      try {
+        return await requestJson<AdminAnalytics>('/api/admin/analytics');
+      } catch (err) {
+        if (!isNetworkFailure(err)) throw err;
+      }
+    }
+    const products = getDemoProducts();
+    const orders = normalizeDemoOrders(readJson<Order[]>(DEMO_ORDERS_KEY, []));
+    const totalRevenue = orders
+      .filter((o) => o.orderStatus !== 'CANCELLED')
+      .reduce((s, o) => s + o.totalAmount, 0);
+    const deliveredOrders = orders.filter((o) => o.orderStatus === 'DELIVERED').length;
+    const outForDeliveryOrders = orders.filter((o) => o.orderStatus === 'OUT_FOR_DELIVERY').length;
+
+    const soldMap = new Map<number, number>();
+    const statusBreakdown: Record<string, number> = {
+      PLACED: 0,
+      PREPARING: 0,
+      PACKED: 0,
+      OUT_FOR_DELIVERY: 0,
+      DELIVERED: 0,
+      CANCELLED: 0,
+    };
+    for (const o of orders) {
+      statusBreakdown[o.orderStatus] = (statusBreakdown[o.orderStatus] || 0) + 1;
+      if (o.orderStatus !== 'CANCELLED') {
+        for (const it of o.items) {
+          soldMap.set(it.productId, (soldMap.get(it.productId) || 0) + it.quantity);
+        }
+      }
+    }
+
+    const inventoryForecasts = products.map((p) => {
+      const unitsSold = soldMap.get(p.id) || 0;
+      const dailyRate = Math.max(2, unitsSold);
+      const estimatedDaysLeft = Math.floor(p.stockPacks / dailyRate);
+      const alertLevel: 'URGENT' | 'WATCH' | 'HEALTHY' =
+        p.stockPacks <= 10 ? 'URGENT' : p.stockPacks <= 20 ? 'WATCH' : 'HEALTHY';
+      return {
+        productId: p.id,
+        productName: p.name,
+        batchCode: p.batchCode,
+        stockPacks: p.stockPacks,
+        unitsSold,
+        estimatedDaysLeft,
+        alertLevel,
+      };
+    });
+
+    const reviews = orders
+      .filter((o) => o.feedbackRating || o.feedbackComment)
+      .map((o) => {
+        const rating = o.feedbackRating || 5;
+        const sentiment: 'POSITIVE' | 'NEUTRAL' | 'ATTENTION' =
+          rating <= 2 ? 'ATTENTION' : rating >= 4 ? 'POSITIVE' : 'NEUTRAL';
+        return {
+          orderNumber: o.orderNumber,
+          customerName: o.customerName,
+          rating,
+          comment: o.feedbackComment || '',
+          sentiment,
+        };
+      });
+
+    return {
+      totalRevenue,
+      totalOrders: orders.length,
+      deliveredOrders,
+      outForDeliveryOrders,
+      avgEtaMinutes: 22,
+      onTimeRatePct: orders.length === 0 ? 100 : 94,
+      statusBreakdown,
+      inventoryForecasts,
+      customerSegments: [
+        {
+          segmentName: 'VIP Loyalty (2+ Orders)',
+          description: 'Ready for 3rd-order reward or loyalty box.',
+          customerCount: orders.length >= 2 ? 1 : 0,
+          suggestedPromoCode: 'LOYAL15',
+          suggestedDiscountPercent: 15,
+        },
+        {
+          segmentName: 'Corporate & Bulk Buyers',
+          description: 'Offices & society festival orders.',
+          customerCount: orders.some((o) => o.orderType === 'BULK_OFFICE') ? 1 : 0,
+          suggestedPromoCode: 'OFFICE12',
+          suggestedDiscountPercent: 12,
+        },
+        {
+          segmentName: 'Repeat Nudge (1 Order)',
+          description: 'Convert single buyers into 3-order regulars.',
+          customerCount: orders.length === 1 ? 1 : 0,
+          suggestedPromoCode: 'REPEAT10',
+          suggestedDiscountPercent: 10,
+        },
+      ],
+      positiveReviews: reviews.filter((r) => r.sentiment === 'POSITIVE').length,
+      neutralReviews: reviews.filter((r) => r.sentiment === 'NEUTRAL').length,
+      attentionReviews: reviews.filter((r) => r.sentiment === 'ATTENTION').length,
+      recentReviews: reviews,
+    };
   },
 };
